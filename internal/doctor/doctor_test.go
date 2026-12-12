@@ -30,8 +30,13 @@ type fixture struct {
 
 func newFixture(t *testing.T, goos string) *fixture {
 	t.Helper()
+	// The temporary directory of macOS is behind a link, which the guards name.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := &fixture{
-		root:   t.TempDir(),
+		root:   root,
 		free:   100 << 30,
 		runner: &processtest.Fake{Paths: map[string]string{}, Responses: map[string]processtest.Response{}},
 	}

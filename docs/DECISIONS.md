@@ -438,6 +438,18 @@ when a later step (network, folder, provisioner) fails; Ctrl-C still removes it.
 adapter 1; `base_address`; disks; cloud-init; linked clones; network setup on a
 Linux that vgo does not recognise; host-only networks with VirtualBox 7 on macOS.
 
+## ADR-034 What a box may set
+
+Accepted, 2026-12-12. A box is downloaded from others. Its Vagrantfile may not
+set `config.ssh.` `config`, `extra_args`, `forward_agent`, `forward_env`,
+`forward_x11`, `proxy_command` or `ssh_command`: they run programs on the host or
+hand something of it to the guest. vgo ignores them there with a warning.
+Vagrant allows them, because a box file is Ruby and can do anything.
+
+This does not make an untrusted box safe. As in Vagrant, a box can still ask for
+host folders to be shared, host files to be copied by a provisioner, and
+`VBoxManage` commands to be run through `customize`. Use boxes you trust.
+
 ## Open questions
 
 1. The pasted spec stops partway through D1. Is there a D2 or later?

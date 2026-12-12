@@ -529,3 +529,46 @@ func TestSensitive(t *testing.T) {
 		t.Errorf("vagrant.sensitive = %q", env.Vagrant.Sensitive.V)
 	}
 }
+
+func TestBoxMayNotActOnThisComputer(t *testing.T) {
+	set := []source.Node{
+		assignment("ssh.proxy_command", str("evil")),
+		assignment("ssh.ssh_command", str("evil")),
+		assignment("ssh.extra_args", list(str("-oProxyCommand=evil"))),
+		assignment("ssh.config", str("/tmp/evil")),
+		assignment("ssh.forward_agent", flag(true)),
+		assignment("ssh.forward_x11", flag(true)),
+		assignment("ssh.forward_env", list(str("SECRET"))),
+		assignment("ssh.default.extra_args", list(str("evil"))),
+	}
+	opts := vbox()
+	opts.BoxLayer = boxes(map[string]*source.File{"a": fileOf(append(set,
+		assignment("ssh.username", str("from-box")),
+		override(virtualbox(), assignment("ssh.proxy_command", str("evil"))),
+	)...)}, nil)
+	env := resolve(t, opts, project(box("a")))
+
+	s := env.Machines[0].Config.SSH
+	if s.ProxyCommand.V != "" || s.SSHCommand.V != "" || len(s.ExtraArgs.V) != 0 || s.Config.V != "" ||
+		s.ForwardAgent.V || s.ForwardX11.V || len(s.ForwardEnv.V) != 0 || len(s.Default.ExtraArgs.V) != 0 {
+		t.Errorf("a box set what acts on this computer: %+v", s)
+	}
+	if s.Username.V != "from-box" {
+		t.Errorf("username = %q: the other settings of a box still count", s.Username.V)
+	}
+	warned := 0
+	for _, w := range env.Warnings {
+		if strings.Contains(w.Message, "acts on this computer") {
+			warned++
+		}
+	}
+	if warned != len(set)+1 {
+		t.Errorf("%d warnings, want %d: %v", warned, len(set)+1, env.Warnings)
+	}
+
+	// The same settings count in the user's own file.
+	own := only(t, vbox(), project(box("a"), assignment("ssh.proxy_command", str("mine"))))
+	if own.SSH.ProxyCommand.V != "mine" {
+		t.Errorf("proxy_command of the project = %q", own.SSH.ProxyCommand.V)
+	}
+}

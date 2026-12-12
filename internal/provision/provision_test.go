@@ -191,10 +191,7 @@ func TestShell(t *testing.T) {
 	f := setup(t, Options{},
 		`config.vm.provision "shell", inline: "echo a\r\necho b\r\n", args: ["it's", "a b"], env: {"K" => "v w"}`)
 	f.comm.Answer = func(c core.GuestCommand) remote.Reply {
-		switch {
-		case c.Line == "id -un":
-			return remote.Reply{Stdout: "vagrant\n"}
-		case strings.HasPrefix(c.Line, "chmod"):
+		if strings.HasPrefix(c.Line, "chmod") {
 			return remote.Reply{Stdout: "one\ntw", Stderr: "bad\n"}
 		}
 		return remote.Reply{}
@@ -203,8 +200,7 @@ func TestShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"exec id -un",
-		"sudo if [ -f '/tmp/vagrant-shell' ]; then chown 'vagrant' '/tmp/vagrant-shell'; fi",
+		"sudo rm -f -- '/tmp/vagrant-shell'",
 		"upload /tmp/vagrant-shell",
 		`sudo chmod +x '/tmp/vagrant-shell' && K='v w' '/tmp/vagrant-shell' 'it'\''s' 'a b'`,
 	}

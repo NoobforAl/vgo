@@ -193,7 +193,8 @@ func (d *decoder) file(f *source.File, layer, vagrantVersion string) []*fragment
 		d.require(r, vagrantVersion)
 	}
 	where := inTop
-	if layer == LayerBox {
+	d.fromBox = layer == LayerBox
+	if d.fromBox {
 		where = inBox
 	}
 	frags := make([]*fragment, 0, len(f.Configs))

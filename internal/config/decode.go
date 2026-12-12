@@ -25,7 +25,8 @@ const (
 type decoder struct {
 	diags     source.Diagnostics
 	sensitive []string
-	anonymous int // counts networks without an ID
+	anonymous int  // counts networks without an ID
+	fromBox   bool // the file in hand is the Vagrantfile of a box
 }
 
 func (d *decoder) errorf(pos source.Pos, format string, args ...any) {
@@ -182,6 +183,13 @@ var unsupportedVM = map[string]string{
 	"box_extra_download_options": "it is read-only; set vm.box_download_options",
 }
 
+// hostSSHSettings run programs on this computer or hand something of it to the
+// guest. A box is downloaded from others, so its Vagrantfile may not set them,
+// which Vagrant allows.
+var hostSSHSettings = []string{
+	"config", "extra_args", "forward_agent", "forward_env", "forward_x11", "proxy_command", "ssh_command",
+}
+
 var vmMethods = []string{"network", "synced_folder", "provider", "provision", "disk", "cloud_init", "define"}
 
 func (d *decoder) setting(f *fragment, s source.Setting) {
@@ -199,6 +207,9 @@ func (d *decoder) setting(f *fragment, s source.Setting) {
 		} else {
 			assign(d, vmFields, &f.cfg.VM, "vm", name, s.Value, s.Pos)
 		}
+	case d.fromBox && len(p) > 1 && p[0] == "ssh" && slices.Contains(hostSSHSettings, p[len(p)-1]):
+		d.warnf(s.Pos, "config.%s in a box Vagrantfile is ignored, because it acts on this computer; "+
+			"set it in your own Vagrantfile", strings.Join(p, "."))
 	case len(p) == 2 && p[0] == "ssh":
 		assign(d, sshFields, &f.cfg.SSH, "ssh", p[1], s.Value, s.Pos)
 	case len(p) == 3 && p[0] == "ssh" && p[1] == "default":

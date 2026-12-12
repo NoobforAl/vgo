@@ -45,7 +45,12 @@ vm {
 }
 ```
 
-Without `make`: `go build -o dist/ ./cmd/vgo`. Needs Go 1.26 or newer.
+Without `make`: `go build -o dist/ ./cmd/vgo`. Needs Go 1.26 or newer; build with
+the newest patch release, which has the security fixes.
+
+**Only use boxes you trust.** A box carries its own settings, which can share your
+folders with the machine or change it (see ADR-034 in
+[docs/DECISIONS.md](docs/DECISIONS.md)).
 
 | Document | Contents |
 |---|---|

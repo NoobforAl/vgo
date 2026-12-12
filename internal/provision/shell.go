@@ -249,21 +249,11 @@ func temporary(body []byte) (name string, err error) {
 	return f.Name(), nil
 }
 
-// reclaim gives a script that is there already back to the login user, so that
-// it can be written over.
-func reclaim(ctx context.Context, c core.Communicator, uploaded string) error {
-	var out bytes.Buffer
-	status, err := c.Execute(ctx, core.GuestCommand{Line: "id -un", Stdout: &out})
-	if err != nil {
-		return err //nolint:wrapcheck // the communicator says what failed
-	}
-	user := strings.TrimSpace(out.String())
-	if status != 0 || user == "" {
-		return nil
-	}
-	line := "if [ -f " + quote(uploaded) + " ]; then chown " + quote(user) + " " + quote(uploaded) + "; fi"
+// clearUploadPath removes what an earlier run left, which may be root's. A link
+// that another user of the guest put there is removed, not written through.
+func clearUploadPath(ctx context.Context, c core.Communicator, uploaded string) error {
 	// Where this fails the upload says what is wrong.
-	_, err = c.Execute(ctx, core.GuestCommand{Line: line, Sudo: true})
+	_, err := c.Execute(ctx, core.GuestCommand{Line: "rm -f -- " + quote(uploaded), Sudo: true})
 	return err //nolint:wrapcheck // the communicator says what failed
 }
 
@@ -294,7 +284,7 @@ func (s provisioning) script(ctx context.Context, t core.ProvisionTarget, p *con
 	case !strings.Contains(uploaded, "/"):
 		uploaded = "./" + uploaded // the shell would search PATH
 	}
-	if err = reclaim(ctx, t.Communicator, uploaded); err != nil {
+	if err = clearUploadPath(ctx, t.Communicator, uploaded); err != nil {
 		return err
 	}
 	if err = t.Communicator.Upload(ctx, local, uploaded); err != nil {
