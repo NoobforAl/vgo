@@ -1,0 +1,5 @@
+Usage: vgo up [<args>]
+
+starts and provisions the vgo environment
+
+The `vgo up` command is not implemented yet. It is planned for phase 5.

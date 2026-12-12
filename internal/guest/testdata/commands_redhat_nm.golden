@@ -1,0 +1,80 @@
+for i in /sys/class/net/*; do
+  if test -r "$i/address"; then
+    d=0
+    test ! -e "$i/device" || d=1
+    echo "${i##*/} $d $(cat "$i/address")"
+  fi
+done
+sudo: systemctl -q is-active NetworkManager.service
+sudo: ls /etc/sysconfig/network-scripts/ifcfg-* >/dev/null 2>&1
+sudo: grep -l -- '^org.freedesktop.NetworkManager.origin=vagrant' /etc/NetworkManager/system-connections/*.nmconnection 2>/dev/null || true
+sudo: nmcli -t -f UUID,DEVICE connection show
+sudo: (
+set -e
+nmcli d disconnect 'eth1' || true
+nmcli c delete 'u-2' || true
+printf '%s' '[connection]
+id=eth3
+uuid=760df4d9-7423-8777-a6f6-a1ddcaca154c
+type=ethernet
+autoconnect-priority=-100
+autoconnect-retries=1
+interface-name=eth3
+
+[ethernet]
+mac-address=08:00:27:00:00:01
+
+[ipv4]
+method=auto
+dhcp-timeout=90
+
+[user]
+org.freedesktop.NetworkManager.origin=vagrant
+' > '/etc/NetworkManager/system-connections/eth3.nmconnection'
+chmod 0600 '/etc/NetworkManager/system-connections/eth3.nmconnection'
+printf '%s' '[connection]
+id=eth1
+uuid=1d9c9735-530c-82dc-8a4e-8d62e2da7ed8
+type=ethernet
+autoconnect-priority=-100
+autoconnect-retries=1
+interface-name=eth1
+
+[ethernet]
+mac-address=08:00:27:00:00:02
+
+[ipv4]
+method=manual
+addresses=192.168.56.10/24
+
+[user]
+org.freedesktop.NetworkManager.origin=vagrant
+' > '/etc/NetworkManager/system-connections/eth1.nmconnection'
+chmod 0600 '/etc/NetworkManager/system-connections/eth1.nmconnection'
+printf '%s' '[connection]
+id=eth2
+uuid=b3ba2123-1ce7-89b2-b9a7-add24550c4d0
+type=ethernet
+autoconnect-priority=-100
+autoconnect-retries=1
+interface-name=eth2
+
+[ethernet]
+mac-address=08:00:27:00:00:03
+
+[ipv4]
+method=disabled
+
+[ipv6]
+method=manual
+addresses=fde4:8dba:82e1::10/64
+
+[user]
+org.freedesktop.NetworkManager.origin=vagrant
+' > '/etc/NetworkManager/system-connections/eth2.nmconnection'
+chmod 0600 '/etc/NetworkManager/system-connections/eth2.nmconnection'
+nmcli c reload
+nmcli c up uuid '760df4d9-7423-8777-a6f6-a1ddcaca154c'
+nmcli c up uuid '1d9c9735-530c-82dc-8a4e-8d62e2da7ed8'
+nmcli c up uuid 'b3ba2123-1ce7-89b2-b9a7-add24550c4d0'
+)

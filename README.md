@@ -1,0 +1,63 @@
+# vgo
+
+A personal project: HashiCorp Vagrant reimplemented in Go.
+
+**Status: early.** vgo runs Linux boxes on VirtualBox, with private and public
+networks, shared folders and `shell` and `file` provisioners. Only Alpine has been
+tried on a real machine. NFS and SMB folders are not supported.
+
+- `init`, `up`, `status`, `ssh`, `ssh-config`, `halt`, `destroy`, `provider`
+- `provision`, `upload`, `rsync`, `rsync-auto`
+- `box add|list|outdated|prune|remove|repackage|update`
+- `download list|resume|clean`: stopped downloads continue where they were
+- `validate`: reads `Vagrantfile.hcl` and simple Ruby `Vagrantfile`s
+- `verify project|state|box|file`
+- `doctor`, `install` (Windows)
+- `help`, `list-commands`, `version`, aliases, log files
+
+Settings it cannot carry out are errors, and other commands say they are not
+ready. vgo has no default box server: set `VAGRANT_SERVER_URL` to add a box by
+its short name.
+
+```bash
+make build            # dist/vgo (dist/vgo.exe on Windows)
+./dist/vgo doctor     # can this machine run virtual machines?
+./dist/vgo validate   # check the Vagrantfile of this project
+./dist/vgo box add --name my/box ./virtualbox.box
+./dist/vgo init my/box
+./dist/vgo up
+./dist/vgo ssh
+make help             # all developer commands
+```
+
+Some boxes turn the `/vagrant` folder off in their own settings (the `generic/*`
+boxes do). To share the project directory with them, say so in
+`Vagrantfile.hcl`:
+
+```hcl
+vm {
+  box = "my/box"
+
+  synced_folder "." {
+    target   = "/vagrant"
+    disabled = false
+  }
+}
+```
+
+Without `make`: `go build -o dist/ ./cmd/vgo`. Needs Go 1.26 or newer.
+
+| Document | Contents |
+|---|---|
+| [PLAN.md](PLAN.md) | Phased roadmap and Definition of Done |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design |
+| [docs/PARITY.md](docs/PARITY.md) | Vagrant component to Go package map and status |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decision records and open questions |
+| [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) | Dependencies and tools |
+| [docs/inventory/](docs/inventory/) | CLI, environment variables, configuration, tests, repository areas |
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Parts are derived from HashiCorp Vagrant, also MIT:
+see [NOTICE](NOTICE) and [LICENSE.vagrant](LICENSE.vagrant). Hosted services such
+as Vagrant Cloud are not covered by either licence.

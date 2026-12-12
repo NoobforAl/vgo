@@ -1,0 +1,17 @@
+[connection]
+id=eth2
+uuid=1d9c9735-530c-82dc-8a4e-8d62e2da7ed8
+type=ethernet
+autoconnect-priority=-100
+autoconnect-retries=1
+interface-name=eth2
+
+[ethernet]
+mac-address=08:00:27:00:00:02
+
+[ipv4]
+method=manual
+addresses=192.168.56.10/24
+
+[user]
+org.freedesktop.NetworkManager.origin=vagrant

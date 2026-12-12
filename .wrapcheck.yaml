@@ -1,0 +1,4 @@
+# Errors from vgo's own packages already say what went wrong, so only errors from
+# the standard library and dependencies need wrapping.
+ignorePackageGlobs:
+  - github.com/NoobforAl/vgo/*

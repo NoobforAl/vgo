@@ -1,0 +1,217 @@
+# Parity map
+
+Reference: `vagrant/` at `7477627`. Nothing has been compared with a real Vagrant,
+which is not installed.
+
+- **Status:** Designed (covered by `ARCHITECTURE.md`), Planned (in the roadmap, not yet
+  designed in detail), Implemented, Partially Implemented, Unsupported (vgo says so when
+  asked), Excluded (not part of vgo). Phases are in [`../PLAN.md`](../PLAN.md).
+- **Priority:** P0 needed for the first working lifecycle, P1 common use, P2 less common,
+  P3 niche, `-` not planned.
+- **Ruby Component** paths are relative to `lib/vagrant/` or `plugins/`, except in the
+  last table.
+
+## Added by vgo (not in Vagrant, or extended)
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `(new) doctor` | Environment checks | `internal/doctor` | P0 | Partially Implemented | Phases 1 and 2; includes the project configuration |
+| `(new) install` | Install VirtualBox, Docker, Hyper-V, OpenSSH | `internal/install` | P1 | Partially Implemented | Windows only; tested with a scripted runner, no real install run |
+| `(extended) log files` | `--log-file`, Vagrant line format | `internal/logging` | P0 | Implemented | Phase 1; line format not yet compared with a real Vagrant log |
+| `(new) verify` | Project, state, box and file checks | `internal/verify` | P1 | Implemented | Phases 3 and 4 |
+| `(extended) downloads` | Retry, resume, `download` command | `internal/download` | P0 | Implemented | Phase 4 |
+| `(extended) progress` | Progress bar and step counter, can be turned off | `internal/ui` | P1 | Designed | Phases 4 and 5; ADR-025 |
+| `(new) disk space check` | Warn before creating, let the user choose | `internal/box`, `internal/core` | P1 | Partially Implemented | `box add` and `update` in Phase 4; `init` and `up` in Phase 5; ADR-028 |
+| `(new) plugin create` | Scaffold a Go plugin project | `internal/scaffold` | P1 | Designed | Phase 10 |
+| `(new) Go plugin SDK` | Public interfaces and RPC | `pkg/sdk` | P1 | Partially Implemented | Phases 3 and 10 |
+
+## Core (`lib/vagrant/`)
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `environment.rb, shared_helpers.rb` | Project root object, paths, environment variables | `internal/core` | P0 | Partially Implemented | Phase 3 |
+| `vagrantfile.rb, config.rb, config/loader.rb, config/version_base.rb, config/v2*` | Load, layer, merge config | `internal/config` | P0 | Partially Implemented | Phases 2 and 4 |
+| `config/v1*, plugin/v1/` | Legacy v1 config and plugin API | - | - | Excluded | Only the box package template is recognised (ADR-005) |
+| `machine.rb, machine_state.rb` | Machine, actions, state, SSH info | `internal/core` | P0 | Implemented | Phases 3 and 5 |
+| `machine_index.rb` | Global machine index | `internal/state` | P1 | Implemented | Phase 3; own format location |
+| `box.rb, box_collection.rb, box_metadata.rb` | Box store and catalog metadata | `internal/box` | P0 | Implemented | Phase 4; differences in ADR-031 |
+| `registry.rb, plugin.rb, plugin/v2/{plugin,components}.rb` | Component registration | `internal/plugin` | P0 | Partially Implemented | Phase 3; ordered |
+| `plugin/manager.rb, plugin/state_file.rb, plugin/v2/manager.rb` | Installed plugin management | `internal/plugin` | P1 | Designed | Phase 10; Go plugins only |
+| `bundler.rb, patches/` | Ruby gem resolution and workarounds | - | - | Excluded | Ruby only |
+| `action.rb, action/{builder,runner,primary_runner,warden,hook}.rb` | Middleware pipeline, rollback, hooks | `internal/action` | P0 | Implemented | Phase 3 |
+| `action/builtin/box_*, handle_box*` | Box add, remove, update checks | `internal/box` | P0 | Implemented | Phases 4 and 5; box_update stub dropped |
+| `action/builtin/ (other)` | Confirm, halt, wait, provision, ports, disks, cloud-init | `internal/action`, `internal/provider/virtualbox` | P0 | Partially Implemented | Confirm, halt, wait, ports and provisioning in Phases 5 and 6; disks and cloud-init later |
+| `action/general/` | Packaging | `internal/box` | P2 | Planned | Phase 7 |
+| `batch_action.rb` | Serial and parallel machine actions | `internal/core` | P1 | Implemented | Phase 3 |
+| `capability_host.rb, guest.rb, host.rb` | Guest and host detection, capabilities | `internal/guest, internal/host` | P0 | Designed | Phase 5 |
+| `plugin/v2/provider.rb` | Provider contract | `internal/core` | P0 | Partially Implemented | Phase 3 |
+| `plugin/v2/trigger.rb, action/builtin/trigger.rb` | Triggers | `internal/trigger` | P2 | Planned | Phase 9 |
+| `cli.rb, alias.rb, plugin/v2/command.rb` | Command dispatch, targeting, aliases | `internal/cli` | P0 | Partially Implemented | Dispatch and aliases done; targeting arrives in Phase 3 |
+| `ui.rb` | Output, prompts, machine-readable format | `internal/ui` | P0 | Partially Implemented | No hidden-input prompts or progress lines yet |
+| `errors.rb` | Error types and exit codes | `internal/apperr` | P0 | Designed | Phase 1 |
+| `util/platform.rb, powershell.rb, which.rb, windows_path.rb` | OS detection, paths, PowerShell | `internal/platform` | P0 | Designed | Phase 1; which.rb not translated (ADR-011) |
+| `util/subprocess.rb, safe_exec.rb, io.rb` | Running external programs | `internal/process` | P0 | Designed | Phase 1; replaced by os/exec |
+| `util/ssh.rb, keypair.rb` | System ssh arguments, key generation | `internal/communicator/ssh` | P0 | Designed | Phase 5 |
+| `util/file_mutex.rb, dot-lock handling` | File locks | `internal/state` | P0 | Implemented | Phase 3 |
+| `util/downloader.rb, uploader.rb, file_checksum.rb` | Download, checksum, upload | `internal/download`, `internal/box` | P0 | Partially Implemented | Download and checksum in Phase 4; net/http replaces curl; upload is not started |
+| `util/ (remaining)` | Small helpers | `various` | P2 | Planned | Per-file keep or drop in inventory/core.md section 18 |
+| `version.rb` | Version number | `cmd/vgo` | P0 | Implemented | Set at build time |
+
+## Providers, communicators, configuration
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `providers/virtualbox` | VirtualBox lifecycle, network, disks, snapshots | `internal/provider/virtualbox` | P0 | Partially Implemented | Phases 5 and 6: lifecycle, NAT ports, networks; disks and snapshots later; ADR-032, ADR-033 |
+| `providers/docker` | Containers as machines | `internal/provider/docker` | P1 | Planned | Phase 8 |
+| `providers/hyperv` | Hyper-V through PowerShell | `internal/provider/hyperv` | P1 | Planned | Phase 8 |
+| `communicators/ssh` | Default communicator, key insertion | `internal/communicator/ssh` | P0 | Implemented | Phase 5; not supported: `ssh.config`, `verify_host_key = :always`, key passphrases |
+| `communicators/none` | Always-ready stub | `internal/communicator/none` | P2 | Planned | Phase 7 |
+| `communicators/winrm` | Windows remoting | `internal/communicator/winrm` | P2 | Planned | Phase 9 |
+| `communicators/winssh` | SSH to Windows guests | `internal/communicator/winssh` | P2 | Planned | Phase 9 |
+| `kernel_v2` | vm, ssh, vagrant, push, trigger config | `internal/config` | P0 | Partially Implemented | vm, ssh, vagrant in Phase 2; push and trigger in Phase 9 |
+| `kernel_v1` | Legacy config | - | - | Excluded | v2 semantics only |
+
+## Commands
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `commands/help` | Command help | `internal/cli` | P0 | Implemented | Phase 1 |
+| `commands/list-commands` | List all commands | `internal/cli` | P0 | Implemented | Phase 1 |
+| `commands/version` | Version | `internal/cli` | P0 | Implemented | Phase 1; no update check |
+| `commands/box` | Manage boxes | `internal/command/box` | P0 | Implemented | Phases 4 and 5 |
+| `commands/init` | Create a config file | `internal/command/init` | P0 | Implemented | Phase 5; writes HCL |
+| `commands/validate` | Validate config | `internal/command/validate` | P0 | Implemented | Phase 2; not compared with real Vagrant |
+| `commands/up` | Create and start | `internal/command/up` | P0 | Implemented | Phases 5 and 6; `--install-provider` is not supported |
+| `commands/status` | Machine status | `internal/command/status` | P0 | Implemented | Phase 5 |
+| `commands/ssh` | Interactive SSH | `internal/command/ssh` | P0 | Implemented | Phase 5; runs the system `ssh` |
+| `commands/ssh_config` | OpenSSH config output | `internal/command/sshconfig` | P0 | Implemented | Phase 5 |
+| `commands/halt` | Stop | `internal/command/halt` | P0 | Implemented | Phase 5 |
+| `commands/destroy` | Delete | `internal/command/destroy` | P0 | Implemented | Phase 5 |
+| `commands/provider` | Show provider | `internal/command/provider` | P2 | Partially Implemented | Phase 5; `--install` is not supported |
+| `commands/provision` | Run provisioners | `internal/command/provision` | P1 | Implemented | Phase 6 |
+| `commands/upload` | Upload files | `internal/command/upload` | P1 | Implemented | Phase 6 |
+| `commands/reload` | Restart with new config | `internal/command/reload` | P1 | Planned | Phase 7 |
+| `commands/suspend` | Save state | `internal/command/suspend` | P1 | Planned | Phase 7 |
+| `commands/resume` | Restore state | `internal/command/resume` | P1 | Planned | Phase 7 |
+| `commands/snapshot` | Snapshots | `internal/command/snapshot` | P1 | Planned | Phase 7 |
+| `commands/package` | Make a box | `internal/command/package` | P2 | Planned | Phase 7 |
+| `commands/port` | Forwarded ports | `internal/command/port` | P2 | Planned | Phase 7 |
+| `commands/global-status` | All machines | `internal/command/globalstatus` | P1 | Planned | Phase 7 |
+| `commands/powershell` | PowerShell remoting | `internal/command/powershell` | P3 | Planned | Phase 9 |
+| `commands/push` | Deploy code | `internal/command/push` | P3 | Planned | Phase 9 |
+| `commands/rdp` | Remote desktop | `internal/command/rdp` | P3 | Planned | Phase 9 |
+| `commands/winrm` | Run over WinRM | `internal/command/winrm` | P3 | Planned | Phase 9 |
+| `commands/winrm_config` | WinRM config output | `internal/command/winrmconfig` | P3 | Planned | Phase 9 |
+| `commands/cap` | Run a capability (debug) | `internal/command/cap` | P3 | Planned | Phase 10 |
+| `commands/plugin` | Manage plugins | `internal/command/plugin` | P1 | Designed | Phase 10, after 6; `plugins` alias; Go plugins only, no Ruby gems |
+| `commands/autocomplete` | Install shell completion | `internal/command/autocomplete` | P3 | Planned | Phase 12 |
+| `commands/cloud` | Hosted service | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |
+| `commands/login` | Alias of cloud auth login | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |
+| `providers/docker (commands)` | docker-exec, docker-logs, docker-run | `internal/command/docker` | P2 | Planned | Phase 8 |
+| `synced_folders/rsync (commands)` | rsync, rsync-auto | `internal/command/rsync` | P2 | Partially Implemented | Phase 6; not run against a real rsync; no `--no-poll` |
+
+## Guests
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `guests/alma` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/alpine` | Guest detection and capabilities | `internal/guest` | P0 | Partially Implemented | Phases 5 and 6; tested on a real VM |
+| `guests/alt` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/amazon` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/arch` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/atomic` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/bsd` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/centos` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/coreos` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/darwin` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 11 |
+| `guests/debian` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/dragonflybsd` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/elementary` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/esxi` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/fedora` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/freebsd` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/funtoo` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/gentoo` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/haiku` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/kali` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/linux` | Guest detection and capabilities | `internal/guest` | P0 | Partially Implemented | Phases 5 and 6; no network setup |
+| `guests/mint` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/netbsd` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/nixos` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/omnios` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/openbsd` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/openwrt` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/photon` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/pld` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/redhat` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/rocky` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/slackware` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/smartos` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/solaris` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/solaris11` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/suse` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/tinycore` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/trisquel` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
+| `guests/ubuntu` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
+| `guests/windows` | Guest detection and capabilities | `internal/guest` | P2 | Planned | Phase 9 |
+
+## Hosts
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `hosts/windows` | Host detection and capabilities | `internal/keys` | P0 | Partially Implemented | Key file permissions only; no host package yet; SMB in 6 |
+| `hosts/linux` | Host detection and capabilities | `internal/keys` | P0 | Partially Implemented | Key file permissions only; no host package yet; NFS in 6 |
+| `hosts/null` | Host detection and capabilities | `internal/host` | P0 | Planned | Phase 6 |
+| `hosts/alt` | Host detection and capabilities | `internal/host` | P3 | Planned | Phase 6 |
+| `hosts/arch` | Host detection and capabilities | `internal/host` | P2 | Planned | Phase 6 |
+| `hosts/gentoo` | Host detection and capabilities | `internal/host` | P3 | Planned | Phase 6 |
+| `hosts/redhat` | Host detection and capabilities | `internal/host` | P2 | Planned | Phase 6 |
+| `hosts/slackware` | Host detection and capabilities | `internal/host` | P3 | Planned | Phase 6 |
+| `hosts/suse` | Host detection and capabilities | `internal/host` | P2 | Planned | Phase 6 |
+| `hosts/void` | Host detection and capabilities | `internal/host` | P3 | Planned | Phase 6 |
+| `hosts/darwin` | Host detection and capabilities | `internal/host` | P2 | Planned | Phase 11 |
+| `hosts/bsd` | Host detection and capabilities | `internal/host` | P3 | Planned | Phase 11 |
+| `hosts/freebsd` | Host detection and capabilities | - | - | Excluded | No FreeBSD host planned |
+
+## Provisioners, pushes, synced folders
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `provisioners/shell` | Run scripts | `internal/provision` | P0 | Partially Implemented | Phase 6; no PowerShell or `ftp` URLs |
+| `provisioners/file` | Upload files | `internal/provision` | P0 | Implemented | Phase 6 |
+| `provisioners/ansible` | Ansible host and guest mode | `internal/provisioner/ansible` | P2 | Planned | Phase 9 |
+| `provisioners/chef` | Chef | `internal/provisioner/chef` | P3 | Planned | Phase 9 |
+| `provisioners/puppet` | Puppet | `internal/provisioner/puppet` | P3 | Planned | Phase 9 |
+| `provisioners/salt` | Salt | `internal/provisioner/salt` | P3 | Planned | Phase 9 |
+| `provisioners/cfengine` | CFEngine | `internal/provisioner/cfengine` | P3 | Planned | Phase 9 |
+| `provisioners/container` | Shared container logic | `internal/provisioner/container` | P2 | Planned | Phase 9 |
+| `provisioners/docker` | Docker in the guest | `internal/provisioner/docker` | P2 | Planned | Phase 9 |
+| `provisioners/podman` | Podman in the guest | `internal/provisioner/podman` | P3 | Planned | Phase 9 |
+| `pushes/local-exec` | Run a local command | `internal/push/localexec` | P3 | Planned | Phase 9 |
+| `pushes/ftp` | FTP and SFTP upload | `internal/push/ftp` | P3 | Planned | Phase 9 |
+| `pushes/heroku` | Git push to Heroku | `internal/push/heroku` | P3 | Planned | Phase 9 |
+| `pushes/atlas` | Deprecated upload | - | - | Excluded | Upstream only raises deprecated |
+| `pushes/noop` | Test stub | - | - | Excluded | Test only |
+| `synced_folders/rsync` | One-way sync | `internal/syncedfolder` | P1 | Partially Implemented | Phase 6; not run against a real rsync |
+| `synced_folders/nfs` | NFS | `internal/syncedfolder/nfs` | P2 | Planned | Not done in Phase 6 |
+| `synced_folders/smb` | SMB | `internal/syncedfolder/smb` | P2 | Planned | Not done in Phase 6 |
+| `synced_folders/unix_mount_helpers.rb` | Shared mount helpers | `internal/guest` | P2 | Implemented | Phase 6 |
+| `providers/virtualbox/synced_folder.rb` | VirtualBox shared folders | `internal/provider/virtualbox` | P1 | Partially Implemented | Phase 6; no automount |
+
+## Other repository areas
+
+| Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
+|---|---|---|---|---|---|
+| `templates/guests, templates/networking` | Guest network config | `internal/guest` | P1 | Planned | Phase 6; rewritten as text/template |
+| `templates/nfs` | NFS export lines | `internal/host` | P2 | Planned | Phase 6 (Linux), 11 |
+| `templates/commands` | init and config output | `internal/command` | P0 | Designed | init rewritten for HCL |
+| `templates/provisioners` | Chef config files | `internal/provisioner/chef` | P3 | Planned | Phase 9 |
+| `templates/locales` | User messages (English) | `internal/apperr` | P0 | Designed | Ported per feature |
+| `templates/license` | BUSL licence text | - | - | Excluded | Never copy (ADR-011) |
+| `templates/rgloader.rb, ext/` | Ruby loader and C extension | - | - | Excluded | Ruby only |
+| `keys/` | Public insecure keypairs | `internal/keys` | P0 | Implemented | Phase 5; bundled unchanged with attribution |
+| `contrib/` | Completion, sudoers, editor files | - | P3 | Planned | Sudoers rules in 6; completion generated in 12 |
+| `docs/` | Website documentation | - | - | Excluded | Behaviour reference only |
+| `test/` | Ruby tests | - | - | Excluded | Behaviour specification; Go tests written fresh |
+| `.ci/, tasks/, scripts/, .github/` | HashiCorp build and CI | - | - | Excluded | vgo has its own CI |
+| `bin/vagrant` | Entry point | `cmd/vgo` | P0 | Designed | Phase 1; flag behaviour ported |

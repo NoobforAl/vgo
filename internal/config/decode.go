@@ -1,0 +1,321 @@
+// Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
+// SPDX-License-Identifier: MIT
+
+package config
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/NoobforAl/vgo/internal/config/source"
+)
+
+// place is where a node list stands, which limits what it may say.
+type place int
+
+const (
+	inTop place = iota
+	inBox
+	inMachine
+	inOverride
+)
+
+// decoder turns source nodes into fragments and collects the problems.
+type decoder struct {
+	diags     source.Diagnostics
+	sensitive []string
+	anonymous int // counts networks without an ID
+}
+
+func (d *decoder) errorf(pos source.Pos, format string, args ...any) {
+	d.diags = append(d.diags, source.Errorf(pos, format, args...)...)
+}
+
+func (d *decoder) warnf(pos source.Pos, format string, args ...any) {
+	d.diags = append(d.diags, source.Diagnostic{Severity: source.Warning, Pos: pos, Message: fmt.Sprintf(format, args...)})
+}
+
+// assign reads one key of a table into dst. Scope names the thing being set.
+func assign[S any](d *decoder, t fields[S], dst *S, scope, name string, v source.Value, pos source.Pos) {
+	f, ok := t.find(name)
+	if !ok {
+		d.errorf(pos, "unknown key %q in %s; accepted: %s", name, scope, t.names())
+		return
+	}
+	if v.Pos.Line == 0 {
+		v.Pos = pos
+	}
+	if err := f.set(dst, v, pos); err != nil {
+		d.errorf(v.Pos, "%s.%s: %v", scope, name, err)
+	}
+}
+
+// fragment is what one configure block says. Layers merge fragment by fragment.
+type fragment struct {
+	cfg       Config
+	machines  []string // in definition order
+	subs      map[string]*subMachine
+	providers []string // in order of first mention
+	vbox      []*VirtualBox
+	unchecked map[string][]source.Node // settings of providers not checked yet
+	overrides map[string][]*fragment
+}
+
+// subMachine is everything said about one machine by vm.define.
+type subMachine struct {
+	primary, autostart Value[bool]
+	blocks             []*fragment
+	pos                source.Pos
+}
+
+func newFragment() *fragment {
+	return &fragment{
+		subs:      map[string]*subMachine{},
+		unchecked: map[string][]source.Node{},
+		overrides: map[string][]*fragment{},
+	}
+}
+
+// merged merges fragments, lowest precedence first, into a new one.
+func merged(layers []*fragment) *fragment {
+	out := newFragment()
+	for _, l := range layers {
+		out.merge(l)
+	}
+	return out
+}
+
+// merge adds a higher layer. It never changes src.
+func (f *fragment) merge(src *fragment) {
+	f.cfg.VM.merge(&src.cfg.VM)
+	f.cfg.SSH.merge(&src.cfg.SSH)
+	vagrantFields.merge(&f.cfg.Vagrant, &src.cfg.Vagrant)
+
+	for _, name := range src.machines {
+		from := src.subs[name]
+		if from == nil {
+			continue
+		}
+		f.define(name, from.pos).add(from)
+	}
+
+	for _, p := range src.providers {
+		f.mention(p)
+	}
+	f.vbox = append(f.vbox, src.vbox...)
+	for name, nodes := range src.unchecked {
+		f.unchecked[name] = append(f.unchecked[name], nodes...)
+	}
+	for name, blocks := range src.overrides {
+		f.overrides[name] = append(f.overrides[name], blocks...)
+	}
+}
+
+func (f *fragment) mention(provider string) {
+	if !slices.Contains(f.providers, provider) {
+		f.providers = append(f.providers, provider)
+	}
+}
+
+func (f *fragment) define(name string, pos source.Pos) *subMachine {
+	sub := f.subs[name]
+	if sub == nil {
+		sub = &subMachine{pos: pos}
+		f.subs[name] = sub
+		f.machines = append(f.machines, name)
+	}
+	return sub
+}
+
+// add appends the blocks of a later definition; its options win.
+func (s *subMachine) add(from *subMachine) {
+	if from.primary.State != Unset {
+		s.primary = from.primary
+	}
+	if from.autostart.State != Unset {
+		s.autostart = from.autostart
+	}
+	s.blocks = append(s.blocks, from.blocks...)
+}
+
+// block decodes one configure block, or the body of a block inside it.
+func (d *decoder) block(nodes []source.Node, where place) *fragment {
+	f := newFragment()
+	for _, n := range nodes {
+		switch n := n.(type) {
+		case source.Setting:
+			d.setting(f, n)
+		case source.Call:
+			d.call(f, n, where)
+		default:
+			d.errorf(source.Pos{}, "unsupported configuration node %T", n)
+		}
+	}
+	return f
+}
+
+// namespaces that Vagrant has and vgo does not yet read.
+var namespaces = map[string]string{
+	"winrm": "planned for phase 9", "winssh": "planned for phase 9",
+	"trigger": "planned for phase 9", "push": "planned for phase 9",
+	"windows": "planned for phase 9", "rdp": "planned for phase 9",
+	"package": "planned for phase 7", "smb": "planned for phase 6",
+	"nfs": "planned for phase 6", "solaris": "not planned",
+	"solaris11": "not planned", "smartos": "not planned",
+}
+
+func (d *decoder) unknown(path []string, pos source.Pos) {
+	name := strings.Join(path, ".")
+	if len(path) > 0 {
+		if phase, ok := namespaces[path[0]]; ok {
+			d.errorf(pos, "config.%s is not supported yet: the %q namespace is %s", name, path[0], phase)
+			return
+		}
+	}
+	d.errorf(pos, "unknown configuration key %q; the accepted namespaces are vm, ssh and vagrant", name)
+}
+
+// unsupported vm keys that Vagrant knows.
+var unsupportedVM = map[string]string{
+	"clone":                      "cloning from a box is not supported",
+	"box_extra_download_options": "it is read-only; set vm.box_download_options",
+}
+
+var vmMethods = []string{"network", "synced_folder", "provider", "provision", "disk", "cloud_init", "define"}
+
+func (d *decoder) setting(f *fragment, s source.Setting) {
+	p := s.Path
+	switch {
+	case len(p) == 2 && p[0] == "vm":
+		name := p[1]
+		if name == "host_name" {
+			name = "hostname"
+		}
+		if why, ok := unsupportedVM[name]; ok {
+			d.errorf(s.Pos, "vm.%s is not supported: %s", name, why)
+		} else if slices.Contains(vmMethods, name) {
+			d.errorf(s.Pos, "vm.%s is a method or block, not a setting", name)
+		} else {
+			assign(d, vmFields, &f.cfg.VM, "vm", name, s.Value, s.Pos)
+		}
+	case len(p) == 2 && p[0] == "ssh":
+		assign(d, sshFields, &f.cfg.SSH, "ssh", p[1], s.Value, s.Pos)
+	case len(p) == 3 && p[0] == "ssh" && p[1] == "default":
+		assign(d, connectFields, &f.cfg.SSH.Default, "ssh.default", p[2], s.Value, s.Pos)
+	case len(p) == 2 && p[0] == "vagrant":
+		assign(d, vagrantFields, &f.cfg.Vagrant, "vagrant", p[1], s.Value, s.Pos)
+		d.vagrantNotes(&f.cfg.Vagrant, p[1], s.Pos)
+	default:
+		d.unknown(p, s.Pos)
+	}
+}
+
+func (d *decoder) call(f *fragment, c source.Call, where place) {
+	switch strings.Join(c.Path, ".") {
+	case "vm.network":
+		d.network(&f.cfg.VM, c)
+	case "vm.synced_folder":
+		d.syncedFolder(&f.cfg.VM, c)
+	case "vm.provider":
+		d.provider(f, c, where)
+	case "vm.provision":
+		d.provision(&f.cfg.VM, c)
+	case "vm.disk":
+		d.disk(&f.cfg.VM, c)
+	case "vm.cloud_init":
+		d.cloudInit(&f.cfg.VM, c)
+	case "vm.define":
+		d.defineCall(f, c, where)
+	default:
+		d.unknown(c.Path, c.Pos)
+	}
+}
+
+// noBlock reports a block on a call that takes none.
+func (d *decoder) noBlock(c source.Call) {
+	if c.Block != nil && (len(c.Block.Body) > 0 || c.Block.HasOverride) {
+		d.errorf(c.Block.Pos, "%s does not take a block", strings.Join(c.Path, "."))
+	}
+}
+
+// bodyEntries returns the plain settings of a block as key and value pairs.
+func (d *decoder) bodyEntries(b *source.Block, scope string) []source.Entry {
+	if b == nil {
+		return nil
+	}
+	var out []source.Entry
+	for _, n := range b.Body {
+		s, ok := n.(source.Setting)
+		if !ok || len(s.Path) != 1 {
+			d.errorf(n.Position(), "only plain settings are accepted inside a %s block", scope)
+			continue
+		}
+		out = append(out, source.Entry{Key: s.Path[0], Value: s.Value, Pos: s.Pos})
+	}
+	return out
+}
+
+// argName reads the i-th argument of a call as a name.
+func (d *decoder) argName(c source.Call, i int, what string) (string, bool) {
+	if i >= len(c.Args) {
+		d.errorf(c.Pos, "%s needs %s", strings.Join(c.Path, "."), what)
+		return "", false
+	}
+	s, err := readName(c.Args[i])
+	if err != nil || s == "" {
+		d.errorf(c.Pos, "%s: %s must be a non-empty string or symbol", strings.Join(c.Path, "."), what)
+		return "", false
+	}
+	return s, true
+}
+
+func (d *decoder) maxArgs(c source.Call, n int) {
+	if len(c.Args) > n {
+		d.errorf(c.Pos, "%s takes at most %d arguments, got %d", strings.Join(c.Path, "."), n, len(c.Args))
+	}
+}
+
+func (d *decoder) defineCall(f *fragment, c source.Call, where place) {
+	switch where {
+	case inBox:
+		d.warnf(c.Pos, "vm.define in a box Vagrantfile has no effect")
+		return
+	case inMachine, inOverride:
+		d.errorf(c.Pos, "vm.define cannot be used inside a machine or provider override block")
+		return
+	case inTop:
+	}
+	d.maxArgs(c, 1)
+	name, ok := d.argName(c, 0, "a machine name")
+	if !ok {
+		return
+	}
+	sub := &subMachine{pos: c.Pos}
+	for _, e := range c.Kwargs {
+		switch e.Key {
+		case "primary":
+			assign(d, subFields, sub, "vm.define", e.Key, e.Value, e.Pos)
+		case "autostart":
+			assign(d, subFields, sub, "vm.define", e.Key, e.Value, e.Pos)
+		case "config_version":
+			if v, err := readText(e.Value); err != nil || v != "2" {
+				d.errorf(e.Pos, `vm.define: only config_version "2" is supported`)
+			}
+		default:
+			d.errorf(e.Pos, "unknown option %q for vm.define; accepted: autostart, config_version, primary", e.Key)
+		}
+	}
+	if c.Block != nil {
+		sub.blocks = []*fragment{d.block(c.Block.Body, inMachine)}
+		if c.Block.HasOverride {
+			d.errorf(c.Block.Pos, "vm.define takes a block with one parameter")
+		}
+	}
+	f.define(name, c.Pos).add(sub)
+}
+
+var subFields = fields[subMachine]{
+	key("primary", func(s *subMachine) *Value[bool] { return &s.primary }, readBool),
+	key("autostart", func(s *subMachine) *Value[bool] { return &s.autostart }, readBool),
+}

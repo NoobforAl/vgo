@@ -1,0 +1,19 @@
+# Read-only reference checkout of hashicorp/vagrant. Never committed.
+/vagrant/
+
+# Build output
+/dist/
+*.exe
+*.test
+*.out
+
+# Local state created while testing
+.vgo/
+.vagrant/
+*.box
+
+# Vagrant Clone
+vagrant
+
+# Boxes downloaded for tests; never committed.
+/testboxes/

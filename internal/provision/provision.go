@@ -1,0 +1,267 @@
+// Package provision runs the "shell" and "file" provisioners of a machine, in
+// Vagrant's order and as often as they ask.
+//
+// Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
+// SPDX-License-Identifier: MIT
+package provision
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/NoobforAl/vgo/internal/config"
+	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/download"
+	"github.com/NoobforAl/vgo/internal/platform"
+	"github.com/NoobforAl/vgo/internal/secrets"
+)
+
+// The provisioners vgo has.
+const (
+	typeShell = "shell"
+	typeFile  = "file"
+)
+
+// sentinelFile records that a machine was provisioned, as "1.5:<machine ID>".
+const sentinelFile = "action_provision"
+
+const (
+	disabledByConfig   = "Machine not provisioned because `--no-provision` is specified."
+	disabledBySentinel = "Machine already provisioned. Run `vgo provision` or use the `--provision`\n" +
+		"flag to force provisioning. Provisioners marked to run always will still run."
+)
+
+// Options is what provisioning needs.
+type Options struct {
+	Platform platform.Platform
+	// Fetcher gets a script given by URL, such as a download.Manager.
+	Fetcher interface {
+		Get(ctx context.Context, r download.Request, limit int64) ([]byte, http.Header, string, error)
+	}
+	// Scrubber receives the secrets of sensitive provisioners. It may be nil.
+	Scrubber *secrets.Scrubber
+}
+
+type provisioning struct{ Options }
+
+var _ core.Provisioning = provisioning{}
+
+// New returns the "shell" and "file" provisioners.
+func New(o Options) core.Provisioning { return provisioning{o} }
+
+// nameOf is the name a provisioner is known by: its own, else the name option
+// of the shell provisioner.
+func nameOf(p *config.Provisioner) string {
+	if p.Name == "" && p.Shell != nil {
+		return p.Shell.Name.V
+	}
+	return p.Name
+}
+
+// label names a provisioner in a message.
+func label(p *config.Provisioner) string {
+	if name := nameOf(p); name != "" {
+		return strconv.Quote(name)
+	}
+	return strconv.Quote(p.Type)
+}
+
+// order sorts provisioners by their before and after options, as Vagrant does,
+// including the order it gives several with the same target.
+func order(all []*config.Provisioner) ([]*config.Provisioner, error) {
+	placed := func(p *config.Provisioner) bool {
+		return p.Before.State == config.Set || p.After.State == config.Set
+	}
+	var out, dependent, each, every []*config.Provisioner
+	for _, p := range all {
+		before, after := p.Before.V, p.After.V
+		switch {
+		case !placed(p):
+			out = append(out, p)
+		case before.Each || after.Each:
+			each = append(each, p)
+		case before.All || after.All:
+			every = append(every, p)
+		default:
+			dependent = append(dependent, p)
+		}
+	}
+	if len(out) == len(all) {
+		return out, nil
+	}
+
+	for _, p := range dependent {
+		target, offset := p.Before.V.Name, 0
+		if p.Before.State != config.Set {
+			target, offset = p.After.V.Name, 1
+		}
+		i := slices.IndexFunc(out, func(o *config.Provisioner) bool { return nameOf(o) == target })
+		if i < 0 {
+			return nil, ErrInvalid.With("provisioner", label(p)).
+				With("reason", fmt.Sprintf("there is no provisioner %q to place it by", target))
+		}
+		out = slices.Insert(out, i+offset, p)
+	}
+
+	var before, after []*config.Provisioner
+	for _, p := range slices.Backward(each) {
+		if p.Before.State == config.Set {
+			before = append(before, p)
+		} else {
+			after = append(after, p)
+		}
+	}
+	if len(each) > 0 {
+		var wrapped []*config.Provisioner
+		for _, p := range out {
+			wrapped = append(append(append(wrapped, before...), p), after...)
+		}
+		out = wrapped
+	}
+
+	for _, p := range slices.Backward(every) {
+		if p.Before.State == config.Set {
+			out = slices.Insert(out, 0, p)
+		} else {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// selected says whether a provisioner runs. only holds --provision-with;
+// provisioned leaves those that run once.
+func selected(p *config.Provisioner, only []string, provisioned bool) bool {
+	name := nameOf(p)
+	if p.Run.V == "never" {
+		return name != "" && slices.Contains(only, name)
+	}
+	if len(only) > 0 && !slices.Contains(only, p.Type) && !slices.Contains(only, name) {
+		return false
+	}
+	return !provisioned || p.Run.V == "always"
+}
+
+// check refuses what vgo cannot carry out.
+func check(p *config.Provisioner) error {
+	switch {
+	case p.Type == typeShell && p.Shell != nil:
+		return checkShell(p)
+	case p.Type == typeFile && p.File != nil:
+		return checkFile(p)
+	}
+	return ErrUnsupported.With("provisioner", label(p)).With("what", fmt.Sprintf("the type %q", p.Type)).
+		With("reason", "vgo runs \"shell\" and \"file\"; --no-provision goes on without it.")
+}
+
+// Check reports what cannot be done. It changes nothing.
+func (provisioning) Check(m core.MachineContext, req core.ProvisionRequest) error {
+	if req.Mode == core.ProvisionDisabled {
+		return nil
+	}
+	plan, err := order(m.Config().VM.Provisioners)
+	if err != nil {
+		return err
+	}
+	for _, p := range plan {
+		if !selected(p, req.Only, false) {
+			continue
+		}
+		if err := check(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// provisioned says whether the machine was provisioned before, and records that
+// it now is.
+func provisioned(m core.MachineContext) (bool, error) {
+	data, err := m.Data().ReadFile(sentinelFile)
+	record := func() error {
+		return m.Data().WriteFile(sentinelFile, []byte("1.5:"+m.ID())) //nolint:wrapcheck // already names the file
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, record()
+	case err != nil:
+		return false, err //nolint:wrapcheck // already names the machine
+	}
+	version, id, found := strings.Cut(strings.TrimSpace(string(data)), ":")
+	switch {
+	case !found:
+		// Vagrant before 1.5 wrote a time.
+		return true, record()
+	case version == "1.5" && id == m.ID():
+		return true, nil
+	}
+	return false, record()
+}
+
+// Run runs the provisioners the request and the state of the machine select.
+func (s provisioning) Run(ctx context.Context, t core.ProvisionTarget, req core.ProvisionRequest) error {
+	m := t.Machine
+	if req.Mode == core.ProvisionDisabled {
+		m.UI().Info(disabledByConfig)
+		return nil
+	}
+	done, err := provisioned(m)
+	if err != nil {
+		return err
+	}
+	skip := done && req.Mode != core.ProvisionForced && len(req.Only) == 0
+	if skip {
+		m.UI().Info(disabledBySentinel)
+	}
+	plan, err := order(m.Config().VM.Provisioners)
+	if err != nil {
+		return err
+	}
+	for _, p := range plan {
+		if !selected(p, req.Only, skip) {
+			continue
+		}
+		if err := check(p); err != nil {
+			return err
+		}
+		name := p.Type
+		if own := nameOf(p); own != "" {
+			name = own + " (" + p.Type + ")"
+		}
+		m.UI().Info("Running provisioner: " + name + "...")
+		run := s.shell
+		if p.Type == typeFile {
+			run = s.file
+		}
+		if err := run(ctx, t, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hostPath makes a path of the configuration absolute, from the project.
+func (s provisioning) hostPath(root, path string) (string, error) {
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		home, err := s.Platform.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("find the home directory: %w", err)
+		}
+		return filepath.Join(home, path[1:]), nil
+	}
+	switch {
+	case filepath.IsAbs(path):
+		return filepath.Clean(path), nil
+	case strings.HasPrefix(path, "/") || strings.HasPrefix(path, `\`):
+		return filepath.Join(filepath.VolumeName(root)+string(filepath.Separator), path), nil
+	default:
+		return filepath.Join(root, path), nil
+	}
+}

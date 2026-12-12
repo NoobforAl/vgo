@@ -1,0 +1,54 @@
+Usage: vgo [options] <command> [<args>]
+
+        --[no-]color                 Enable or disable color output
+        --machine-readable           Enable machine readable output
+        --debug                      Enable debug output
+        --timestamp                  Enable timestamps on log output
+        --debug-timestamp            Enable debug output with timestamps
+        --no-tty                     Enable non-interactive output
+        --no-progress                Turn off progress bars
+        --log-file <path>            Write log output to a file
+
+    -v, --version                    Print the version and exit.
+    -h, --help                       Print this help.
+
+Common commands:
+     autocomplete    manages autocomplete installation on host (not yet)
+     box             manages boxes: installation, removal, etc. (not yet)
+     cloud           manages everything related to Vagrant Cloud (not supported)
+     destroy         stops and deletes all traces of the vgo machine (not yet)
+     doctor          checks that this computer is ready to run vgo (not yet)
+     download        lists, resumes and cleans downloads (not yet)
+     global-status   outputs status vgo environments for this user (not yet)
+     halt            stops the vgo machine (not yet)
+     help            shows the help for a subcommand
+     init            initializes a new vgo environment by creating a Vagrantfile (not yet)
+     install         installs VirtualBox, Docker, Hyper-V or OpenSSH (not yet)
+     login           (not supported)
+     package         packages a running vgo environment into a box (not yet)
+     plugin          manages plugins (not yet)
+     port            displays information about guest port mappings (not yet)
+     powershell      connects to machine via powershell remoting (not yet)
+     provision       provisions the vgo machine (not yet)
+     push            deploys code in this environment to a configured destination (not yet)
+     rdp             connects to machine via RDP (not yet)
+     reload          restarts vgo machine, loads new Vagrantfile configuration (not yet)
+     resume          resume a suspended vgo machine (not yet)
+     snapshot        manages snapshots (not yet)
+     ssh             connects to machine via SSH (not yet)
+     ssh-config      outputs OpenSSH configuration for the machine (not yet)
+     status          outputs status of the vgo machine (not yet)
+     suspend         suspends the machine (not yet)
+     up              starts and provisions the vgo environment (not yet)
+     upload          upload to machine via communicator (not yet)
+     validate        validates the Vagrantfile (not yet)
+     verify          checks a project, state, box or file (not yet)
+     version         prints the vgo version
+     winrm           executes commands on a machine via WinRM (not yet)
+     winrm-config    outputs WinRM configuration (not yet)
+
+For help on any individual command run `vgo COMMAND -h`
+
+Additional subcommands are available, but are either more advanced
+or not commonly used. To see all subcommands, run the command
+`vgo list-commands`.

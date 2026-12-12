@@ -1,0 +1,457 @@
+# Decisions
+
+"Accepted" means you approved it, in the Phase 0 plan or when you approved the
+architecture and started Phase 1. Open questions are listed at the end.
+
+## ADR-001: Module path and Go version (Accepted)
+
+Context: the spec leaves `<ORG>` open.
+Decision: `github.com/NoobforAl/vgo`, `go 1.26`.
+Alternatives: a local-only module name.
+Consequences: renaming later touches every import.
+
+## ADR-002: Project layout (Accepted)
+
+Context: the Go project must not be inside the reference repository.
+Decision: the Go module and documents are at the repository root; the reference
+checkout sits in `vagrant/`, excluded by `.gitignore`. Changed at your request
+from the first plan, which used a `vgo/` subfolder.
+Alternatives: a `vgo/` subfolder beside `vagrant/`.
+Consequences: CI workflows need no working directory. `vagrant/` must never gain
+`.go` files or be committed.
+
+## ADR-003: Licence (Accepted)
+
+Context: the reference is MIT; you want no legal ambiguity, and hosted-service use
+is a separate matter.
+Decision: unmodified MIT. `NOTICE` covers derivation, trademarks and the fact that
+no rights to hosted services are granted.
+Alternatives: PolyForm Noncommercial; a custom personal-use licence.
+Consequences: anyone, including businesses, may use vgo's code.
+
+## ADR-004: HCL2 is the primary configuration format (Accepted)
+
+Context: Ruby cannot be evaluated natively.
+Decision: `Vagrantfile.hcl`; HCL also provides a JSON form.
+Alternatives: YAML; a Go-based config.
+Consequences: a schema to design and document.
+
+## ADR-005: Native parser for a Ruby subset (Accepted)
+
+Context: existing projects and boxes ship Ruby Vagrantfiles.
+Decision: parse a declarative subset; anything else is an error with a line.
+Extensions: heredocs without interpolation; top-level `$name = <literal>` and
+`CONSTANT = <literal>` (for the common `VAGRANTFILE_API_VERSION`);
+an exact match for the v1 file that `vagrant package` writes into boxes, without
+which those boxes would not load; `[...].each` over a literal list (at most 100
+items, 3 deep), which published boxes use. HCL wins when both formats exist, with
+a warning.
+Alternatives: shell out to Ruby; convert once; HCL only.
+Consequences: about 10% of documentation examples are rejected. No code runs while
+reading config.
+
+## ADR-006: VirtualBox first, provider-neutral interface (Accepted)
+
+Context: VirtualBox is Vagrant's default; you want Docker, Hyper-V, Linux and
+macOS virtualisation possible later.
+Decision: implement VirtualBox first, tested with a light Alpine box. The core
+provider interface assumes no hypervisor; extra features are optional interfaces.
+Alternatives: Docker first, which is testable on this machine today.
+Consequences: VirtualBox must be installed before Phase 5 integration tests.
+
+## ADR-007: No dependence on the hosted box registry (Accepted)
+
+Context: HCP Vagrant is being shut down.
+Decision: add boxes from a file, URL or metadata JSON; the catalog server is
+configurable. `cloud` and `login` exist only to say they are unsupported.
+Alternatives: keep `vagrantcloud.com` as a working default.
+Consequences: `org/name` shorthand works only if a server is configured or the
+default still answers.
+
+## ADR-008: Plugins (Accepted)
+
+Context: Ruby gems cannot be loaded.
+Decision: built-ins register explicitly and in order; external plugins are
+separate processes over RPC (Phase 10). `vgo plugin` manages Go plugins only.
+Alternatives: Go `plugin` package (no Windows support).
+Consequences: no existing Vagrant plugin works.
+
+## ADR-009: Own state, never Vagrant's (Accepted)
+
+Context: vgo and Vagrant may share a machine, and Vagrant has no protection
+against another tool's directory.
+Decision: `~/.vgo.d` and `.vgo/`, with an ownership marker and a refusal rule
+(`ARCHITECTURE.md` section 7). `VGO_HOME` and `VGO_DOTFILE_PATH` take
+priority, so a `VAGRANT_HOME` set for real Vagrant does not block vgo.
+Alternatives: interoperate with `.vagrant/`, which would require identical lock
+names, JSON formats and path normalisation.
+Consequences: existing Vagrant machines and boxes are not visible to vgo.
+
+## ADR-010: A port, not a clean room (Accepted)
+
+Context: you asked for the MIT source to be used directly.
+Decision: port behaviour, algorithms, templates, messages and data from the pinned
+revision. Write idiomatic Go rather than translating line by line. Files with
+ported material start with:
+
+```go
+// Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
+// SPDX-License-Identifier: MIT
+```
+
+Alternatives: the spec's original clean-room rules.
+Consequences: `NOTICE` and `LICENSE.vagrant` ship with every distribution.
+
+## ADR-011: Material that must not be copied (Accepted)
+
+Context: not everything in the reference is plain MIT.
+Decision: never copy
+
+| Path in reference | Reason |
+|---|---|
+| `templates/license/*` | Business Source License text |
+| `.ci/` | partly MPL-2.0; build tooling vgo does not need |
+| `test/unit/plugins/guests/photon/cap/*_test.rb` | VMware, "All Rights Reserved", no licence grant |
+| `test/unit/plugins/synced_folders/rsync/helper_test.rb` fixture | quotes rsync's copyright banner |
+| `lib/vagrant/util/which.rb`, `plugins/commands/cloud/util.rb` | parts adapted from Stack Overflow |
+| `docs/img/` | logos and trademarks |
+
+Hyper-V PowerShell scripts may be bundled; keep their headers, some of which name
+Microsoft Open Technologies (MIT). `.ci/release-initiator` overwrites `LICENSE`
+with a BUSL template at release time, so **never take tags, release archives or
+later commits without re-checking `LICENSE`**.
+Alternatives: trust the root licence for everything.
+Consequences: a few functions and tests are written fresh.
+
+## ADR-012: Copy behaviour, fix hazards (Accepted)
+
+Context: the analysis found behaviour that looks unintended. Those inferred by
+reading have not been run against Ruby Vagrant.
+Decision: copy observable behaviour unless it loses data, races or contradicts its
+own documentation. Each fix gets a test.
+
+| Vagrant | vgo |
+|---|---|
+| State files written in place; box add not atomic | Atomic writes and renames |
+| Environment lock lets a second thread through | Real mutual exclusion |
+| Loading a machine can wipe its data directory | Loading writes nothing |
+| Machine names match index ID prefixes | Exact name first; prefix needs 7 characters |
+| Later config blocks silently reset preset values (VirtualBox `network_adapter`, Docker `volumes`, Ansible flags and others) | Only explicit settings override |
+| Trigger `only_on` string used as a pattern against itself | Exact name, or a regular expression |
+| Trigger `abort` exits without cleanup | Unwind and release locks |
+| `box remove --architecture` never matches; box in-use check never matches by default | Compare one architecture type |
+| SSH readiness loop has no delay | Short backoff |
+| Looks only for `docker-compose` | Try `docker compose`, then `docker-compose` |
+
+Alternatives: bug-for-bug compatibility.
+Consequences: documented differences from Vagrant.
+
+## ADR-013: Two-phase action pipeline (Accepted)
+
+Context: order and rollback in provider actions depend on middleware unwinding.
+Decision: Go middleware with `next`, optional `Recover`, stable step IDs.
+Alternatives: a flat list of steps, which gives the wrong order.
+Consequences: more care in each step; rollback is testable in one engine.
+
+## ADR-014: Native box handling and downloads (Accepted)
+
+Context: Vagrant calls `bsdtar` and `curl`.
+Decision: `archive/tar`, `gzip`, `bzip2`, `zip` and `net/http`. Unsupported
+compression (xz, zstd) and curl-specific download options are explicit errors.
+Alternatives: keep the external tools; add compression libraries.
+Consequences: path safety is vgo's job. Revisit if a real box fails.
+
+## ADR-015: Own version comparison (Accepted)
+
+Context: box versions and `require_version` follow RubyGems rules, not SemVer.
+Decision: a small `internal/version` package. `require_version` is checked against
+a declared Vagrant compatibility version (2.4.10), not vgo's own version.
+Alternatives: a SemVer library, which would order versions wrongly.
+Consequences: the compatibility version is maintained by hand.
+
+## ADR-016: Command line parsing (Accepted)
+
+Context: Vagrant allows flags before and after arguments, global flags anywhere
+before `--`, and abbreviated long flags.
+Decision: `pflag` with a small router. Abbreviated long flags are rejected with a
+clear error at first.
+Alternatives: cobra; stdlib `flag`.
+Consequences: one known difference.
+
+## ADR-017: `init` writes HCL (Accepted)
+
+Decision: `vgo init` creates `Vagrantfile.hcl`; templates are rewritten.
+Consequences: `--template` takes Go templates, not ERB.
+
+## ADR-018: Plugin SDK and `plugin create` (Accepted: requested)
+
+Context: you want to write your own plugins in Go.
+Decision: design `pkg/sdk` interfaces in Phase 3; ship RPC plugins and
+`plugin list|create|install|uninstall` (alias `plugins`) right after Phase 6,
+starting with commands, provisioners and synced folders. Provider plugins follow
+after Phase 8.
+Alternatives: keep Phase 10 last; publish provider plugins immediately.
+Consequences: the SDK is public API early. Providers wait until three built-in
+providers have tested the interface, to avoid breaking plugin authors.
+
+## ADR-019: Logs and stable formats (Accepted: requested)
+
+Context: you want logs saved to files in Vagrant's pattern, without breaking
+changes.
+Decision: Vagrant's log line format, `VAGRANT_LOG_FILE` plus `--log-file`, and the
+compatibility promise in `ARCHITECTURE.md` section 17.
+Alternatives: `slog`'s own text or JSON format.
+Consequences: a custom handler and golden tests.
+
+## ADR-020: Resumable download manager (Accepted: requested)
+
+Decision: keep partial files, resume with validators, retry automatically, and add
+`download list|resume|clean`. No new dependency.
+Alternatives: call `curl`, as Vagrant does; a third-party download library.
+Consequences: partial files use disk space until cleaned.
+
+## ADR-021: `doctor` and `verify` (Accepted: requested)
+
+Decision: both are read-only. `verify` covers project, state, boxes and single
+files; box checksums are recorded at `box add`.
+Alternatives: one command; automatic repair.
+Consequences: repairs are done by the user. `verify box` cannot check boxes added
+without the recorded checksums.
+
+## ADR-022: `install` for required tools (Accepted: requested)
+
+Context: you want vgo to install VirtualBox, Docker, Hyper-V and similar.
+Decision: only on explicit request, through `winget` and Windows features first,
+with the command and licence shown and confirmed. No silent elevation or reboot,
+and no Extension Pack.
+Alternatives: download vendor installers directly; only print instructions.
+Consequences: depends on `winget`. Linux and macOS come later.
+
+## ADR-023: Developer commands and linters (Accepted: requested)
+
+`Makefile` is the one place for build, format, lint and test commands, following
+the setup of your other project. Only the Go parts apply: there are no web pages,
+database or container image here.
+
+- `golangci-lint` v2.14.0 with `.golangci.yml`, including the dependency rules of
+  `ARCHITECTURE.md` (`depguard`).
+- Extra tools are pinned in `tools/go/go.mod`, outside vgo's module.
+- CI runs `make check`, so the extra linters cannot be skipped, and Dependabot
+  watches the tool versions.
+- `deadcode` only reports: it has no failing exit status.
+
+## ADR-024: A log file without a level logs at "info" (Accepted)
+
+Vagrant ignores `VAGRANT_LOG_FILE` when `VAGRANT_LOG` is unset. vgo does not
+ignore a requested option, so it logs at `info`.
+
+## ADR-025: Progress bar that can be turned off (Accepted: requested)
+
+Context: you want to see the steps and file downloads of a first setup, in a
+modern style, and to be able to turn it off like colour.
+Decision: a progress bar and step counter in `internal/ui`, built in Phase 4 with
+the first downloads and used for `up` in Phase 5. `--no-progress` and
+`VGO_NO_PROGRESS` turn it off; it is also off outside a terminal and in
+machine-readable or non-interactive output.
+Alternatives: a progress-bar library.
+Consequences: one more global flag than Vagrant has.
+
+## ADR-026: Hold keys and passwords with memguard (Accepted: requested)
+
+Context: a memory dump, core file or swap file can show SSH keys and other
+secrets. You asked to keep them only for a short time and to use
+`github.com/awnumar/memguard`.
+Decision: the private keys vgo reads are kept in memguard: encrypted while
+stored, opened in locked memory only while used, then wiped. A type in
+`internal/secrets` wraps it, so no other package uses it. vgo purges it on exit,
+using its own signal handling.
+Where this falls short (it lowers the risk, it does not remove it):
+
+- **Passwords are not in memguard.** A password read from a Vagrantfile is
+  already a Go string, which cannot be wiped, and `x/crypto/ssh` and the output
+  scrubber keep copies.
+- `x/crypto/ssh` parses a key into its own memory, which vgo cannot lock; only an
+  ed25519 key is wiped afterwards. Decoding buffers, and the numbers of a newly
+  generated RSA or ECDSA key, also stay in ordinary memory.
+- Where the system refuses to lock memory, the secret stays in ordinary memory
+  and vgo warns once. (memguard itself would stop the program there, so vgo tests
+  first.)
+- A program running as the same user can still read the memory while a key is in
+  use, and key files on disk are not protected by this.
+
+Side effect: memguard turns off core dumps, for vgo and the programs it starts.
+Alternatives: Go's `runtime/secret` (experimental, Linux amd64 and arm64 only);
+wiping byte slices by hand.
+
+## ADR-027: One model for both configuration formats (Accepted)
+
+Context: HCL and Ruby Vagrantfiles must mean the same thing.
+Decision: each front end only produces a neutral tree (`internal/config/source`),
+and one decoder gives it meaning. Unknown keys, unknown provisioner types and
+namespaces of later phases are errors. Hyper-V and Docker settings, and the other
+known provisioners, are kept with a "not checked yet" warning. Provider blocks
+apply for `VAGRANT_DEFAULT_PROVIDER`, else `virtualbox`, until Phase 3 chooses a
+provider. `validate` was built in Phase 2 instead of Phase 5.
+Differences from Vagrant:
+
+- Unknown options and bad `run` values are errors, as are extra arguments to
+  `validate`.
+- The Ruby reader rejects `%w[]`, block variables of an outer block and a
+  redefined global that was already used, and reports only its first error.
+
+Consequences: a box's own Vagrantfile is read from Phase 4, and the JSON form of
+HCL (ADR-004) is not read yet.
+
+## ADR-028: Warn about disk space before creating (Accepted: requested)
+
+Context: a machine can ask for more storage than the computer has, for example a
+1 TB disk. Vagrant does not check first.
+Decision: before downloading, unpacking or creating a disk, compare the need with
+the free space. If it is short, warn and let the user continue or cancel; cancel
+is the default. Without a terminal, stop unless `--ignore-disk-space` is given.
+`box add` gets this in Phase 4, `init` and `up` in Phase 5.
+Alternatives: fail without asking; only report it in `doctor`.
+Consequences: growing disks may never reach their full size, so this is a warning
+with a choice and not a hard limit.
+
+## ADR-029: Core behaviour (Accepted)
+
+Context: choices made while building machines, state and the step pipeline.
+Decision:
+
+- One action at a time per machine, across processes. Actions named `ssh*` take no
+  lock, as in Vagrant. Updating stored state uses a second, short lock, so asking
+  for a state never makes an action fail.
+- A machine's data is removed only while its lock is held and after the provider
+  says it does not exist.
+- Reading also refuses a directory that is Vagrant's or not vgo's.
+- After a failure or interrupt, every entered step is recovered, including the
+  test steps of a branch (Vagrant skips those). Hooks run in the order they were
+  registered.
+- `verify` fails on data that is broken or contradicts other data. Leftovers, such
+  as an index entry whose machine is gone, are warnings.
+
+Consequences: `cmd/vgo` still aborts on the first Ctrl-C. Before `up` exists
+(Phase 5) it must instead ask for a stop on the first and abort on the second.
+
+## ADR-030: Use the Docker Go library (Accepted: requested)
+
+Context: Vagrant runs the `docker` program. Go has no Docker support of its own,
+but the Docker project publishes a library, `github.com/moby/moby/client`.
+Decision: in Phase 8, create, start, stop, remove, inspect, exec, logs and image
+pull go through the library. The `docker` program is run only where a project
+file needs it: `create_args` and `build_args` are raw command line flags, which
+the library cannot take, and Compose.
+Alternatives: run the `docker` program for everything; reject the raw flags.
+Consequences: typed results and errors instead of parsed text, and no CLI needed
+for ordinary use. It adds many dependencies, the library is still `0.x`, and the
+current `docker context` must be looked up by vgo.
+
+## ADR-031: Box behaviour (Accepted)
+
+Context: choices made while building the box store and `vgo box`.
+Decision, where it differs from Vagrant:
+
+- There is no default catalog server (ADR-007).
+- Boxes in the old version 1 format are refused.
+- A link inside a box archive becomes a copy.
+- `box prune` keeps the newest version for each architecture.
+- A catalog from a server cannot name local files.
+- Conflicting `box remove` options, and `--checksum` with a catalog, are errors.
+- No `HEAD` request is made; a catalog is recognised by its content.
+- A URL used without `--name`, or with `--box-version`, must be a catalog.
+- Warnings about unsupported providers are not shown for the Vagrantfile inside a
+  box, which its user cannot change.
+- If the home directory is not vgo's, box Vagrantfiles are not read and a warning
+  says so.
+- A directory holding only Vagrantfiles counts as empty, so a hand-written
+  `~/.vgo.d/Vagrantfile` does not stop vgo from using the directory.
+
+Limits: the disk space check before a download needs the size from a catalog.
+
+## ADR-032: Machines and SSH behaviour (Accepted)
+
+Context: choices made while building the VirtualBox provider and SSH.
+Decision, where it differs from Vagrant or is worth knowing:
+
+- A failed `up` keeps a machine that had started and then failed with a reported
+  error, such as a boot timeout. A machine that never started, or one hit by
+  Ctrl-C or an unexpected failure, is removed. `--no-destroy-on-error` keeps all.
+  Vagrant also keeps machines that never started; the next `up` would then use
+  one without the settings it did not get.
+- The first Ctrl-C lets the running step end and cleans up; the second stops at
+  once. `VBoxManage` runs outside the terminal's process group, so that the first
+  one does not kill it half way.
+- A refused SSH login is tried again until `boot_timeout`, as Vagrant does.
+- Before creating a machine, the disk check counts the size its disks can grow to
+  (ADR-028), which is often far more than they use.
+- A setting vgo cannot carry out is an error before anything is created. The
+  implicit `/vagrant` folder only warns. Settings that only tune a missing
+  feature are accepted: `allow_fstab_modification`, `allow_hosts_modification`,
+  `allowed_synced_folder_types`, `functional_vboxsf`,
+  `cloud_init_first_boot_only`; `box_download_disable_ssl_revoke_best_effort`
+  has nothing to turn off.
+- With `private_key_path` set, the insecure key is not replaced and vgo warns.
+  Vagrant replaces it and can lock the user out.
+- The new key must log in before the insecure keys are removed.
+- Files are copied to and from the guest through `cat`, not SCP.
+- SSH host keys are not checked unless `verify_host_key` asks, as in Vagrant.
+  `accept_new` remembers a key for one run only, and `:always` is not supported.
+- `destroy` without a terminal needs `--force`.
+
+## ADR-033 Networks, synced folders and provisioning behaviour
+
+Accepted, 2026-12-12 (Phase 6). vgo follows Vagrant except as listed here and in
+ADR-032.
+
+**Host networks.** vgo creates a host-only network only when none matches, and
+never changes or removes a network or DHCP server that exists. For
+`type: "dhcp"` without `dhcp_*` settings it therefore reuses an enabled server
+inside the subnet, where Vagrant would refuse it (Windows) or remove the default
+one (Linux). Vagrant's IPv6 workaround that reconfigures an adapter is not
+ported.
+
+**Guests.** Interfaces are matched by MAC address, not by sorted name. A hostname
+change restarts no network service, so the NAT link vgo is connected through is
+not touched. Shared folders are not written to `/etc/fstab`: a reboot done by
+hand inside the guest loses them until vgo mounts them again. On Alpine and
+Debian `ifupdown` a DHCP interface has its default route removed.
+
+**Synced folders.** `virtualbox` and `rsync` work; `nfs`, `smb`, `docker` and
+`automount` are errors. Only shares vgo added are removed. `rsync` runs the
+host's `rsync`, does not copy the state directories (they hold private keys),
+and `rsync-auto` watches by polling once a second.
+
+**Provisioners.** `shell` and `file` only. Values of `env` and items of a list
+`args` are single-quoted, so `$VAR` in them is not expanded; a single `args`
+string is raw shell text. PowerShell settings are errors.
+
+**Disks.** VirtualBox 7.2 reports an import's disk as a bare file name, which it
+would create in the directory vgo runs in. vgo gives it the full path in the
+machine folder instead.
+
+**Failures.** As in ADR-032, a new machine that already answered over SSH is kept
+when a later step (network, folder, provisioner) fails; Ctrl-C still removes it.
+
+**Not supported.** Network options `hostname`, `use_dhcp_assigned_default_route`,
+`ip6`, `alias` and `subnet`; DHCP over IPv6; forwarded ports and NAT anywhere but
+adapter 1; `base_address`; disks; cloud-init; linked clones; network setup on a
+Linux that vgo does not recognise; host-only networks with VirtualBox 7 on macOS.
+
+## Open questions
+
+1. The pasted spec stops partway through D1. Is there a D2 or later?
+2. Should vgo ever import an existing Vagrant machine or box store? Proposed: not
+   before Phase 12.
+3. Should HCL get variables and `for_each` for repeated machines? Ruby loops are
+   the most common thing the subset cannot express.
+4. Answered 2026-12-12: the test box is `generic/alpine319` 4.3.12 (Roboxes),
+   downloaded from the public registry and kept locally in `testboxes/`, with its
+   source and SHA-256 in `SOURCE.json`. It is not redistributed. The checksum
+   comes from the same registry, so it shows an intact download, not a trusted
+   publisher.
+5. Will the repository be published as `github.com/NoobforAl/vgo`? Plugin projects
+   need to fetch `pkg/sdk`; until then `plugin create` points them at your local
+   copy.
+6. Is any legacy crypto algorithm needed for old boxes? Unknown until tested.
+7. Should abbreviated long flags be supported for script compatibility?

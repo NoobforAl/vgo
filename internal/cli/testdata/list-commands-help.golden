@@ -1,0 +1,5 @@
+Usage: vgo list-commands
+
+Options:
+
+  -h, --help[=true|false]   Print this help

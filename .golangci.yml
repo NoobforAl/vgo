@@ -1,0 +1,123 @@
+version: "2"
+
+linters:
+  # The standard set is errcheck, govet, ineffassign, staticcheck and unused.
+  default: standard
+  enable:
+    # Errors
+    - errorlint
+    # Resources and context
+    - bodyclose
+    - contextcheck
+    - noctx
+    # Security
+    - gosec
+    # Style
+    - gocritic
+    - misspell
+    - revive
+    - unconvert
+    - unparam
+    # Project rules
+    - depguard
+    - forbidigo
+
+  settings:
+    gosec:
+      excludes:
+        - G104 # unchecked errors: errcheck covers it
+        - G204 # running programs chosen at run time is what this tool does
+        - G304 # opening files the user names is what this tool does
+
+    revive:
+      rules: # keep in step with tools/go/revive.toml
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: dot-imports
+        - name: early-return
+        - name: error-naming
+        - name: error-return
+        - name: error-strings
+        - name: errorf
+        - name: exported
+        - name: increment-decrement
+        - name: indent-error-flow
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: redefines-builtin-id
+        - name: superfluous-else
+        - name: time-naming
+        - name: unexported-return
+        - name: unreachable-code
+        - name: unused-parameter
+        - name: var-declaration
+        - name: var-naming
+
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print.*$
+          msg: show messages through internal/ui
+        - pattern: ^log\..*$
+          pkg: ^log$
+          msg: log through log/slog and internal/logging
+
+    # The dependency rules from docs/ARCHITECTURE.md.
+    depguard:
+      rules:
+        low-level-packages:
+          files:
+            - "**/internal/apperr/**"
+            - "**/internal/logging/**"
+            - "**/internal/platform/**"
+            - "**/internal/process/**"
+            - "**/internal/secrets/**"
+            - "**/internal/state/**"
+            - "**/internal/ui/**"
+          deny:
+            - pkg: github.com/NoobforAl/vgo/internal/cli
+              desc: low-level packages must not depend on the command line
+            - pkg: github.com/NoobforAl/vgo/internal/command
+              desc: low-level packages must not depend on commands
+        services-below-commands:
+          files:
+            - "**/internal/cli/**"
+            - "**/internal/doctor/**"
+            - "**/internal/install/**"
+          deny:
+            - pkg: github.com/NoobforAl/vgo/internal/command
+              desc: only cmd/vgo wires commands in
+        run-programs-through-runner:
+          files:
+            - "!**/internal/process/**"
+            - "!$test"
+          deny:
+            - pkg: os/exec
+              desc: use process.Runner so tests can replace it
+        os-specific-code:
+          files:
+            - "!**/internal/platform/**"
+            - "!$test"
+          deny:
+            - pkg: golang.org/x/sys
+              desc: keep operating system calls in internal/platform
+
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [bodyclose, errcheck, forbidigo, gosec, noctx]
+      - path: ^cmd/
+        linters: [forbidigo]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes:
+        - github.com/NoobforAl/vgo

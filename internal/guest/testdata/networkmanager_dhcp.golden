@@ -1,0 +1,17 @@
+[connection]
+id=eth1
+uuid=760df4d9-7423-8777-a6f6-a1ddcaca154c
+type=ethernet
+autoconnect-priority=-100
+autoconnect-retries=1
+interface-name=eth1
+
+[ethernet]
+mac-address=08:00:27:00:00:01
+
+[ipv4]
+method=auto
+dhcp-timeout=90
+
+[user]
+org.freedesktop.NetworkManager.origin=vagrant

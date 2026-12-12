@@ -1,0 +1,46 @@
+vgo
+Copyright (c) 2026 NoobforAl
+Licensed under the MIT License (see LICENSE).
+
+1. Derivation from HashiCorp Vagrant
+
+vgo is a Go implementation of HashiCorp Vagrant and is derived in part from its
+source code. Behaviour, algorithms, templates, messages and data files may be
+ported from that project.
+
+  Project:   https://github.com/hashicorp/vagrant
+  Revision:  747762783149cb6fe3bd6480970b5b1e660be5e5 (version 2.4.10.dev)
+  Copyright: IBM Corp.
+  Licence:   MIT, reproduced verbatim in LICENSE.vagrant
+
+Only that revision, whose repository licence is MIT, is used. No material is
+taken from releases published under the Business Source License.
+
+A few files inside that revision are under other terms (for example the Business
+Source License templates, MPL-2.0 build scripts and some VMware test files).
+They are not copied; the list is in docs/DECISIONS.md, ADR-011. PowerShell
+scripts taken from that revision keep their own headers, including
+"Copyright (c) Microsoft Open Technologies, Inc." (MIT).
+
+Source files that contain ported material carry a header naming IBM Corp. and
+the MIT License. Distributions of vgo, in source or binary form, must include
+this file, LICENSE and LICENSE.vagrant.
+
+2. No affiliation
+
+vgo is an unofficial personal project. It is not affiliated with, sponsored by
+or endorsed by HashiCorp or IBM. "Vagrant" and "HashiCorp" are trademarks of
+their owner and are used here only to identify the software vgo is based on.
+
+3. Hosted services are not covered
+
+The licences above cover source code only. They grant no right to use Vagrant
+Cloud, HCP Vagrant, the HCP Vagrant Box Registry or any other hosted service.
+Each service has its own terms, which apply to business use and to any other
+use.
+
+4. Boxes and third-party tools
+
+Virtual machine images ("boxes"), and the operating systems and software inside
+them, have their own licences. So do VirtualBox, Hyper-V, Docker, libvirt and
+other tools that vgo drives. Check them before use, especially at work.

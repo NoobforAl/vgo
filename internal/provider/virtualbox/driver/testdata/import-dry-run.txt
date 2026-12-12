@@ -1,0 +1,33 @@
+0%...10%...20%...30%...40%...50%...60%...70%...80%...90%...100%
+Interpreting C:\Users\user\box\box.ovf...
+OK.
+Disks:
+  vmdisk1	137438953472	-1	http://www.vmware.com/interfaces/specifications/vmdk.html#streamOptimized	generic-alpine319-virtualbox-x64-disk001.vmdk	-1	-1
+
+Virtual system 0:
+ 0: Suggested OS type: "Linux_64"
+    (change with "--vsys 0 --ostype <type>"; use "list ostypes" to list all possible values)
+ 1: Suggested VM name "generic-alpine319-virtualbox-x64"
+    (change with "--vsys 0 --vmname <name>")
+ 2: Suggested VM group "/"
+    (change with "--vsys 0 --group <group>")
+ 3: Suggested VM settings file name "C:\Users\user\VirtualBox VMs\generic-alpine319-virtualbox-x64\generic-alpine319-virtualbox-x64.vbox"
+    (change with "--vsys 0 --settingsfile <filename>")
+ 4: Suggested VM base folder "C:\Users\user\VirtualBox VMs"
+    (change with "--vsys 0 --basefolder <path>")
+ 5: Number of CPUs: 2
+    (change with "--vsys 0 --cpus <n>")
+ 6: Guest memory: 2048 MB
+    (change with "--vsys 0 --memory <MB>")
+ 7: Network adapter: orig NAT, config 3, extra slot=0;type=NAT
+ 8: IDE controller, type PIIX4
+    (disable with "--vsys 0 --unit 8 --ignore")
+ 9: IDE controller, type PIIX4
+    (disable with "--vsys 0 --unit 9 --ignore")
+10: SATA controller, type AHCI
+    (disable with "--vsys 0 --unit 10 --ignore")
+11: Hard disk image: source image=generic-alpine319-virtualbox-x64-disk001.vmdk, target path=generic-alpine319-virtualbox-x64-disk001.vmdk, controller=10;port=0
+    (change target path with "--vsys 0 --unit 11 --disk path";
+    change controller with "--vsys 0 --unit 11 --controller <index>";
+    change controller port with "--vsys 0 --unit 11 --port <n>";
+    disable with "--vsys 0 --unit 11 --ignore")

@@ -1,0 +1,29 @@
+[connection]
+id={{.Device}}
+uuid={{.UUID}}
+type=ethernet
+autoconnect-priority=-100
+autoconnect-retries=1
+interface-name={{.Device}}
+
+[ethernet]
+mac-address={{.MAC}}
+{{if .DHCP}}
+[ipv4]
+method=auto
+dhcp-timeout=90
+{{- else if .IPv6}}
+[ipv4]
+method=disabled
+
+[ipv6]
+method=manual
+addresses={{.Address}}/{{.Prefix}}
+{{- else}}
+[ipv4]
+method=manual
+addresses={{.Address}}/{{.Prefix}}
+{{- end}}
+
+[user]
+org.freedesktop.NetworkManager.origin=vagrant
