@@ -14,8 +14,8 @@ func diskFree(path string) (uint64, error) {
 	if err := unix.Statfs(path, &s); err != nil {
 		return 0, fmt.Errorf("measure the free space of %q: %w", path, err)
 	}
-	// The field types differ per system, and a block size is never negative.
-	return uint64(s.Bavail) * uint64(s.Bsize), nil //nolint:unconvert,gosec // #nosec G115
+	//nolint:unconvert // the field types differ per system
+	return uint64(s.Bavail) * uint64(s.Bsize), nil // #nosec G115 -- a block size is never negative
 }
 
 func isAdmin() (bool, error) {
