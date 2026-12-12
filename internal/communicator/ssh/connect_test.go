@@ -270,6 +270,56 @@ func TestWaitReadyWaitsOutARefusedKey(t *testing.T) {
 	<-installed
 }
 
+// lateContext has a time limit that has passed a moment before it says so,
+// which is how the dialer can see a real one.
+type lateContext struct {
+	context.Context
+	passed atomic.Bool
+	done   chan struct{}
+}
+
+func (c *lateContext) Deadline() (time.Time, bool) {
+	if c.passed.Load() {
+		return time.Now().Add(-time.Millisecond), true
+	}
+	return time.Now().Add(time.Minute), true
+}
+
+func (c *lateContext) Done() <-chan struct{} { return c.done }
+
+func (c *lateContext) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
+// The attempt the time limit cuts off says nothing about the machine: the
+// reason of the one before it is what the user needs.
+func TestWaitReadyKeepsTheReasonAtTheTimeLimit(t *testing.T) {
+	s := newServer(t)
+	path, _ := keyFile(t, "ed25519")
+	m := newMachine(t, func(cfg *config.SSH) { cfg.ConnectRetryDelay.V = 0.01 })
+
+	limit := &lateContext{Context: t.Context(), done: make(chan struct{})}
+	var asked atomic.Int32
+	info := infoFor(s, path)
+	c := connectTestCommunicator(t, m, func(ctx context.Context) (*core.SSHInfo, error) {
+		if asked.Add(1) == 2 {
+			limit.passed.Store(true)
+			time.AfterFunc(200*time.Millisecond, func() { close(limit.done) })
+		}
+		return info(ctx)
+	})
+
+	err := c.WaitReady(limit)
+	if !errors.Is(err, ErrNotReady) || !errors.Is(err, ErrAuthentication) {
+		t.Errorf("WaitReady: %v", err)
+	}
+}
+
 func TestAuthenticationRefused(t *testing.T) {
 	s := newServer(t)
 	path, _ := keyFile(t, "ed25519")

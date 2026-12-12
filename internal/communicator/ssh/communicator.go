@@ -179,6 +179,12 @@ func stopped(ctx context.Context) error {
 	}
 }
 
+// expired reports whether the time limit of ctx has passed.
+func expired(ctx context.Context) bool {
+	limit, limited := ctx.Deadline()
+	return limited && time.Until(limit) <= 0
+}
+
 // sleep waits for d, or until the context ends or vgo is interrupted.
 func sleep(ctx context.Context, d time.Duration) error {
 	timer := time.NewTimer(d)
@@ -279,6 +285,13 @@ func (c *Communicator) WaitReady(ctx context.Context) error {
 		}
 		if stop := stopped(ctx); stop != nil {
 			return failed(stop)
+		}
+		// The dialer can give up at the time limit a moment before ctx says
+		// that it is over. What it says then is about the limit, not the
+		// machine, so the reason of the attempt before it stays.
+		if lastError != nil && expired(ctx) {
+			<-ctx.Done()
+			return failed(stopped(ctx))
 		}
 		if !booting(err) {
 			return err
