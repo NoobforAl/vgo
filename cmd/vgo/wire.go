@@ -7,15 +7,22 @@ import (
 	"github.com/NoobforAl/vgo/internal/box"
 	"github.com/NoobforAl/vgo/internal/cli"
 	"github.com/NoobforAl/vgo/internal/command/destroy"
+	"github.com/NoobforAl/vgo/internal/command/globalstatus"
 	"github.com/NoobforAl/vgo/internal/command/halt"
 	"github.com/NoobforAl/vgo/internal/command/initcmd"
+	"github.com/NoobforAl/vgo/internal/command/packagecmd"
+	"github.com/NoobforAl/vgo/internal/command/port"
 	"github.com/NoobforAl/vgo/internal/command/provider"
 	provisioncmd "github.com/NoobforAl/vgo/internal/command/provision"
+	"github.com/NoobforAl/vgo/internal/command/reload"
+	"github.com/NoobforAl/vgo/internal/command/resume"
 	"github.com/NoobforAl/vgo/internal/command/rsync"
 	"github.com/NoobforAl/vgo/internal/command/rsyncauto"
+	"github.com/NoobforAl/vgo/internal/command/snapshot"
 	sshcmd "github.com/NoobforAl/vgo/internal/command/ssh"
 	"github.com/NoobforAl/vgo/internal/command/sshconfig"
 	"github.com/NoobforAl/vgo/internal/command/status"
+	"github.com/NoobforAl/vgo/internal/command/suspend"
 	"github.com/NoobforAl/vgo/internal/command/up"
 	"github.com/NoobforAl/vgo/internal/command/upload"
 	"github.com/NoobforAl/vgo/internal/communicator/ssh"
@@ -77,5 +84,7 @@ func machineCommands(r *plugin.Registry) []cli.Command {
 		status.Command(r), sshcmd.Command(r), sshconfig.Command(r), provider.Command(r),
 		provisioncmd.Command(r), upload.Command(r, ssh.Connect, guest.Detect),
 		rsync.Command(r, ssh.Connect, guest.Detect), rsyncauto.Command(r, ssh.Connect, guest.Detect),
+		reload.Command(r), suspend.Command(r), resume.Command(r), snapshot.Command(r),
+		port.Command(r), globalstatus.Command(r), packagecmd.Command(r),
 	}
 }

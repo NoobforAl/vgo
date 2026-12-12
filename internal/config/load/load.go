@@ -289,7 +289,8 @@ func boxLayer(p platform.Platform) (func(name, version, architecture, provider s
 		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		return readFile(path)
+		// A box may name the key it carries, which no other file may.
+		return readWith(path, rubyfile.ParseBox)
 	}, nil, nil
 }
 
@@ -300,8 +301,15 @@ func samePath(a, b string) bool {
 }
 
 // readFile parses one file and the files it includes.
-func readFile(path string) (*source.File, error) {
-	file, err := parse(path)
+func readFile(path string) (*source.File, error) { return readWith(path, rubyfile.Parse) }
+
+// rubyReader is how a file written in Ruby is read.
+type rubyReader = func(path string, src []byte) (*source.File, error)
+
+// readWith is readFile with the reader for the file itself; the files it
+// includes are read as any other.
+func readWith(path string, ruby rubyReader) (*source.File, error) {
+	file, err := parse(path, ruby)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +319,7 @@ func readFile(path string) (*source.File, error) {
 		if _, err := os.Stat(included); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		extra, err := parse(included)
+		extra, err := parse(included, rubyfile.Parse)
 		if err != nil {
 			return nil, err
 		}
@@ -322,7 +330,7 @@ func readFile(path string) (*source.File, error) {
 	return file, nil
 }
 
-func parse(path string) (*source.File, error) {
+func parse(path string, ruby rubyReader) (*source.File, error) {
 	src, err := read(path)
 	if err != nil {
 		return nil, err
@@ -331,7 +339,7 @@ func parse(path string) (*source.File, error) {
 	if isHCL(path) {
 		file, err = hclfile.Parse(path, src)
 	} else {
-		file, err = rubyfile.Parse(path, src)
+		file, err = ruby(path, src)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read configuration: %w", err)

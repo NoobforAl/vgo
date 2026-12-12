@@ -388,9 +388,8 @@ Decision, where it differs from Vagrant or is worth knowing:
 - A setting vgo cannot carry out is an error before anything is created. The
   implicit `/vagrant` folder only warns. Settings that only tune a missing
   feature are accepted: `allow_fstab_modification`, `allow_hosts_modification`,
-  `allowed_synced_folder_types`, `functional_vboxsf`,
-  `cloud_init_first_boot_only`; `box_download_disable_ssl_revoke_best_effort`
-  has nothing to turn off.
+  `allowed_synced_folder_types`, `functional_vboxsf`;
+  `box_download_disable_ssl_revoke_best_effort` has nothing to turn off.
 - With `private_key_path` set, the insecure key is not replaced and vgo warns.
   Vagrant replaces it and can lock the user out.
 - The new key must log in before the insecure keys are removed.
@@ -435,8 +434,8 @@ when a later step (network, folder, provisioner) fails; Ctrl-C still removes it.
 
 **Not supported.** Network options `hostname`, `use_dhcp_assigned_default_route`,
 `ip6`, `alias` and `subnet`; DHCP over IPv6; forwarded ports and NAT anywhere but
-adapter 1; `base_address`; disks; cloud-init; linked clones; network setup on a
-Linux that vgo does not recognise; host-only networks with VirtualBox 7 on macOS.
+adapter 1; `base_address`; linked clones; network setup on a Linux that vgo does
+not recognise; host-only networks with VirtualBox 7 on macOS.
 
 ## ADR-034 What a box may set
 
@@ -449,6 +448,54 @@ Vagrant allows them, because a box file is Ruby and can do anything.
 This does not make an untrusted box safe. As in Vagrant, a box can still ask for
 host folders to be shared, host files to be copied by a provisioner, and
 `VBoxManage` commands to be run through `customize`. Use boxes you trust.
+
+A box may carry the key of its machine (ADR-035). Only the exact block
+`vgo package` and Vagrant write for it is read, and only in a box.
+
+## ADR-035 Lifecycle, snapshots, packaging and disks
+
+Accepted, 2026-12-12 (Phase 7). vgo follows Vagrant except as listed here.
+
+**Machines by ID.** A name of 7 to 32 hex characters is looked up in the global
+index. A moved project is noticed from the index and the entry repointed. An ID
+whose directory now holds a machine with another ID is refused and the entry
+removed, where Vagrant would act on that machine, even for `destroy`. A directory
+with no Vagrantfile is refused and the entry kept. `--provider` that differs is
+an error. `suspend --all-global` with an empty index does nothing.
+`global-status --prune` keeps, with a warning, what it cannot check.
+
+**Lifecycle.** `reload` and `snapshot restore` check the configuration before
+they stop a machine; errors that depend on the machine itself, such as a disk
+that would shrink, can still come after `reload` stopped it. `resume` of a
+machine that is off is an error. `snapshot list` is in tree order. A snapshot of
+a running machine brings back the shared folders of that time until a `reload`,
+and vgo says so. Folders that left the Vagrantfile are removed again even after
+a restore.
+
+**The `none` communicator.** Vagrant answers every call into the guest with
+success. vgo refuses what was asked for and needs the guest (provisioners,
+`hostname`, network setup, declared synced folders), warns about what it skips,
+and `halt` cuts power at once. cloud-init user data is given again on every boot.
+
+**Packaging.** A box of a machine with its own key holds that private key, and
+vgo says so. A suspended or missing machine is an error. `--base` needs the
+machine powered off and changes nothing on it, so its shared folders and port
+rules stay in the box. `--include` refuses `..`, links and two files of one name.
+A custom `ssh.username` or your own `private_key_path` is not carried.
+
+**Disks.** vgo detaches only what its record says it attached and deletes only
+files it made. Shrinking, floppies, resizing a disk with snapshots and provider
+options are errors. A grown VMDK or primary disk becomes a VDI copy; the old one
+is deleted only after the copy is attached. `destroy` also deletes disks of vgo
+that a restored snapshot left detached. Neither disks nor cloud-init need
+`VAGRANT_EXPERIMENTAL`, as in the reference.
+
+**cloud-init.** vgo writes the seed image itself (ISO 9660 with Joliet, label
+`cidata`), so no host tool is needed, and waits with `cloud-init status --wait`.
+
+**Known limit.** `up` or `reload` by ID, for a project made with a custom
+`VGO_DOTFILE_PATH` inside its folder, does not keep that state directory out of
+`rsync` folders synced during the boot. `vgo rsync` and `rsync-auto` do.
 
 ## Open questions
 

@@ -66,7 +66,7 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	if done {
 		return 0, nil
 	}
-	p, err := project.Open(inv, registry)
+	sel, err := project.Select(ctx, inv, registry, names, core.TargetOptions{Reverse: true})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
@@ -78,7 +78,7 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 		}
 		o.force = true
 	}
-	return destroy(ctx, inv, p, names, o)
+	return destroy(ctx, inv, sel, o)
 }
 
 func pause(ctx context.Context, interrupt <-chan struct{}) error {
@@ -96,11 +96,8 @@ func pause(ctx context.Context, interrupt <-chan struct{}) error {
 
 // destroy removes the machines and gives Vagrant's exit status: 0 when every
 // machine that existed is gone or changed, 1 when none of them is, 2 otherwise.
-func destroy(ctx context.Context, inv *cli.Invocation, p *project.Project, names []string, o options) (int, error) {
-	machines, err := p.Targets(ctx, names, core.TargetOptions{Reverse: true})
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
+func destroy(ctx context.Context, inv *cli.Invocation, sel *project.Selection, o options) (int, error) {
+	machines := sel.Machines
 	before := make(map[*core.Machine]core.StateID, len(machines))
 	for _, m := range machines {
 		st, stateErr := m.State(ctx)
@@ -109,7 +106,7 @@ func destroy(ctx context.Context, inv *cli.Invocation, p *project.Project, names
 		}
 		before[m] = st.ID
 	}
-	err = p.RunBatch(ctx, machines, o.parallel, func(ctx context.Context, m *core.Machine) error {
+	err := sel.RunBatch(ctx, o.parallel, func(ctx context.Context, m *core.Machine) error {
 		return one(ctx, inv, m, before[m], o)
 	})
 	if err != nil {

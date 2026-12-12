@@ -123,6 +123,7 @@ func Descriptor(o Options) core.ProviderDescriptor {
 			}
 			return &provider{backend: b, m: m}, nil
 		},
+		PackageBase: b.packageBase,
 	}
 }
 
@@ -153,7 +154,7 @@ type provider struct {
 
 var _ core.Provider = (*provider)(nil)
 
-// Action returns the chain of "up", "halt", "destroy" or "provision".
+// Action returns the chain of the named action.
 func (p *provider) Action(name action.Name) (action.Chain, bool) {
 	switch name {
 	case "up":
@@ -164,6 +165,20 @@ func (p *provider) Action(name action.Name) (action.Chain, bool) {
 		return p.destroyChain(), true
 	case "provision":
 		return p.provisionChain(), true
+	case "reload":
+		return p.reloadChain()
+	case "suspend":
+		return p.suspendChain()
+	case "resume":
+		return p.resumeChain()
+	case "snapshot_save":
+		return p.snapshotSaveChain()
+	case "snapshot_restore":
+		return p.snapshotRestoreChain()
+	case "snapshot_delete":
+		return p.snapshotDeleteChain()
+	case "package":
+		return p.packageChain()
 	}
 	return nil, false
 }

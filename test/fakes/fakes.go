@@ -19,6 +19,7 @@ import (
 const (
 	Running  core.StateID = "running"
 	PowerOff core.StateID = "poweroff"
+	Saved    core.StateID = "saved"
 )
 
 // The steps at which a Fault can be injected. A step does its work first and
@@ -35,7 +36,15 @@ const (
 	StepDelete   = "fake.delete"   // destroy: removes it and clears the ID
 	StepState    = "fake.state"
 	// StepProvision is the step of "provision".
-	StepProvision = "fake.provision"
+	StepProvision       = "fake.provision"
+	StepReloadHalt      = "fake.reload.halt" // reload: stops it
+	StepReloadBoot      = "fake.reload.boot" // reload: starts it
+	StepSuspend         = "fake.suspend"     // suspend: saves it
+	StepResume          = "fake.resume"      // resume: starts a saved one
+	StepSnapshotSave    = "fake.snapshot.save"
+	StepSnapshotRestore = "fake.snapshot.restore"
+	StepSnapshotDelete  = "fake.snapshot.delete"
+	StepPackage         = "fake.package" // package: only recorded
 )
 
 // Gate holds a step until it is released or the step's context is cancelled.
@@ -86,6 +95,9 @@ type World struct {
 	changes map[string]int
 	told    map[faultKey]Told // by machine name and action
 	sshInfo *core.SSHInfo
+
+	snapshots map[string][]string // by ID, in the order taken
+	ports     []core.ForwardedPort
 }
 
 // Told is what a command put into the run of an action.
@@ -94,6 +106,8 @@ type Told struct {
 	ForceProvision                                       bool
 	// ProvisionWith holds the names of --provision-with, joined by ",".
 	ProvisionWith string
+	// Snapshot is what a snapshot action is about.
+	Snapshot core.SnapshotRequest
 }
 
 // Told returns what the last run of the action on the machine was told. The
@@ -103,6 +117,30 @@ func (w *World) Told(machine, action string) (Told, bool) {
 	defer w.mu.Unlock()
 	t, ok := w.told[faultKey{machine, action}]
 	return t, ok
+}
+
+// SetPorts sets the ports that every machine forwards.
+func (w *World) SetPorts(ports ...core.ForwardedPort) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.ports = slices.Clone(ports)
+}
+
+// Snapshots returns the snapshots of the machine with this ID.
+func (w *World) Snapshots(id string) []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.snapshots[id])
+}
+
+// SetSnapshots replaces the snapshots of the machine with this ID.
+func (w *World) SetSnapshots(id string, names ...string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.snapshots == nil {
+		w.snapshots = map[string][]string{}
+	}
+	w.snapshots[id] = slices.Clone(names)
 }
 
 // SetSSHInfo replaces what running machines say about SSH. Nil restores it.
@@ -121,6 +159,7 @@ func (w *World) tell(machine string, r *action.Run) Told {
 	t.NoProvision = request.Mode == core.ProvisionDisabled
 	t.ForceProvision = request.Mode == core.ProvisionForced
 	t.ProvisionWith = strings.Join(request.Only, ",")
+	t.Snapshot, _ = core.SnapshotKey.Get(r)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.told == nil {
@@ -277,6 +316,30 @@ func (p *provider) SSHInfo(context.Context) (*core.SSHInfo, error) {
 	return &core.SSHInfo{Host: "127.0.0.1", Port: 2222, Username: "vagrant"}, nil
 }
 
+var (
+	_ core.Snapshotter = (*provider)(nil)
+	_ core.PortLister  = (*provider)(nil)
+)
+
+// Snapshots implements core.Snapshotter.
+func (p *provider) Snapshots(context.Context) ([]string, error) {
+	if p.world.state(p.m.ID()) == core.StateNotCreated {
+		return nil, nil
+	}
+	return p.world.Snapshots(p.m.ID()), nil
+}
+
+// ForwardedPorts implements core.PortLister. As VirtualBox does, a machine that
+// is off still has its rules.
+func (p *provider) ForwardedPorts(context.Context) ([]core.ForwardedPort, error) {
+	if p.world.state(p.m.ID()) == core.StateNotCreated {
+		return nil, nil
+	}
+	p.world.mu.Lock()
+	defer p.world.mu.Unlock()
+	return slices.Clone(p.world.ports), nil
+}
+
 func (p *provider) Action(name action.Name) (action.Chain, bool) {
 	w := p.world
 	switch name {
@@ -299,8 +362,76 @@ func (p *provider) Action(name action.Name) (action.Chain, bool) {
 		}, true
 	case "provision":
 		return action.Chain{w.step(StepProvision, nil)}, true
+	case "reload":
+		return action.Chain{
+			w.step(StepReloadHalt, w.move(Running, PowerOff)),
+			w.step(StepReloadBoot, w.move(PowerOff, Running)),
+		}, true
+	case "suspend":
+		return action.Chain{w.step(StepSuspend, w.move(Running, Saved))}, true
+	case "resume":
+		return action.Chain{w.step(StepResume, w.move(Saved, Running))}, true
+	case "snapshot_save":
+		return action.Chain{w.step(StepSnapshotSave, w.saveSnapshot)}, true
+	case "snapshot_restore":
+		return action.Chain{w.step(StepSnapshotRestore, w.restoreSnapshot)}, true
+	case "snapshot_delete":
+		return action.Chain{w.step(StepSnapshotDelete, w.deleteSnapshot)}, true
+	case "package":
+		return action.Chain{w.step(StepPackage, nil)}, true
 	}
 	return nil, false
+}
+
+// The snapshot steps read the request that tell recorded for their action.
+func (w *World) requested(m *core.Machine, action string) core.SnapshotRequest {
+	t, _ := w.Told(m.Name(), action)
+	return t.Snapshot
+}
+
+func (w *World) saveSnapshot(_ context.Context, m *core.Machine) (undo, error) {
+	name, id := w.requested(m, "snapshot_save").Name, m.ID()
+	if w.state(id) == core.StateNotCreated {
+		return nil, nil
+	}
+	taken := w.Snapshots(id)
+	if name == "" || slices.Contains(taken, name) {
+		return nil, fmt.Errorf("fake snapshot save: the name %q cannot be used", name)
+	}
+	w.SetSnapshots(id, append(taken, name)...)
+	return nil, nil
+}
+
+// restoreSnapshot leaves the machine running, or off with NoStart, and removes
+// the snapshot with Delete.
+func (w *World) restoreSnapshot(_ context.Context, m *core.Machine) (undo, error) {
+	request, id := w.requested(m, "snapshot_restore"), m.ID()
+	if !slices.Contains(w.Snapshots(id), request.Name) {
+		return nil, fmt.Errorf("fake snapshot restore: there is no snapshot %q", request.Name)
+	}
+	state := Running
+	if request.NoStart {
+		state = PowerOff
+	}
+	w.Set(id, state)
+	if request.Delete {
+		return nil, w.removeSnapshot(id, request.Name)
+	}
+	return nil, nil
+}
+
+func (w *World) deleteSnapshot(_ context.Context, m *core.Machine) (undo, error) {
+	return nil, w.removeSnapshot(m.ID(), w.requested(m, "snapshot_delete").Name)
+}
+
+func (w *World) removeSnapshot(id, name string) error {
+	taken := w.Snapshots(id)
+	at := slices.Index(taken, name)
+	if at < 0 {
+		return fmt.Errorf("fake snapshot delete: there is no snapshot %q", name)
+	}
+	w.SetSnapshots(id, slices.Delete(taken, at, at+1)...)
+	return nil
 }
 
 // undo reverses what one pass through a step did.
@@ -341,6 +472,7 @@ func (w *World) deleteMachine(ctx context.Context, m *core.Machine) (undo, error
 	if m.ID() == "" {
 		return nil, nil
 	}
+	w.SetSnapshots(m.ID())
 	w.Set(m.ID(), core.StateNotCreated)
 	return nil, m.SetID(ctx, "")
 }

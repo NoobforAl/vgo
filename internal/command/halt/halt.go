@@ -40,15 +40,11 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	if done {
 		return 0, nil
 	}
-	p, err := project.Open(inv, registry)
+	sel, err := project.Select(ctx, inv, registry, names, core.TargetOptions{Reverse: true})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{Reverse: true})
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
-	err = p.RunBatch(ctx, machines, false, func(ctx context.Context, m *core.Machine) error {
+	err = sel.RunBatch(ctx, false, func(ctx context.Context, m *core.Machine) error {
 		return stop(ctx, m, *force)
 	})
 	if err != nil {
@@ -58,15 +54,8 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 }
 
 func stop(ctx context.Context, m *core.Machine, force bool) error {
-	st, err := m.State(ctx)
-	if err != nil {
+	if none, err := project.NotCreated(ctx, m); err != nil || none {
 		return err //nolint:wrapcheck // already names the machine
-	}
-	// A machine that was removed behind vgo's back still has an ID. Its action
-	// runs, which clears what is left and says that there is no machine.
-	if st.ID == core.StateNotCreated && m.ID() == "" {
-		m.UI().Info(project.NotCreatedMessage)
-		return nil
 	}
 	return m.Action(ctx, "halt", func(r *action.Run) { //nolint:wrapcheck // already a message for the user
 		core.ForceHaltKey.Set(r, force)

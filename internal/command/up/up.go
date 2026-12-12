@@ -6,7 +6,6 @@ package up
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/spf13/pflag"
 
@@ -21,9 +20,6 @@ const usage = "Usage: vgo up [options] [name|id]"
 const noMachines = "No machines to bring up. This is usually because all machines are\n" +
 	"set to `autostart: false`, which means you have to explicitly specify\n" +
 	"the name of the machine to bring up."
-
-const postUp = "Machine '%s' has a post `vgo up` message. This is a message\n" +
-	"from the creator of the Vagrantfile, and not from vgo itself:\n\n%s"
 
 // options is what the command line asked for.
 type options struct {
@@ -73,20 +69,18 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 }
 
 func bringUp(ctx context.Context, inv *cli.Invocation, registry core.Registry, names []string, o options) (int, error) {
-	p, err := project.Open(inv, registry)
+	sel, err := project.Select(ctx, inv, registry, names,
+		core.TargetOptions{Provider: o.provider, Autostart: true})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{Provider: o.provider, Autostart: true})
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
+	machines := sel.Machines
 	if len(machines) == 0 {
 		inv.UI.Info(noMachines)
 		return 0, nil
 	}
 	// Every machine is checked before the first one is touched.
-	if err = p.Validate(inv.UI, machines); err != nil {
+	if err = sel.Validate(inv.UI); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	if err = project.CheckProvisionWith(machines, o.provision.Only); err != nil {
@@ -95,7 +89,7 @@ func bringUp(ctx context.Context, inv *cli.Invocation, registry core.Registry, n
 	for _, m := range machines {
 		inv.UI.Info("Bringing machine '" + m.Name() + "' up with '" + m.ProviderName() + "' provider...")
 	}
-	err = p.RunBatch(ctx, machines, o.parallel, func(ctx context.Context, m *core.Machine) error {
+	err = sel.RunBatch(ctx, o.parallel, func(ctx context.Context, m *core.Machine) error {
 		return m.Action(ctx, "up", func(r *action.Run) { //nolint:wrapcheck // already a message for the user
 			core.KeepOnErrorKey.Set(r, o.keepOnError)
 			core.ProvisionKey.Set(r, o.provision)
@@ -105,11 +99,6 @@ func bringUp(ctx context.Context, inv *cli.Invocation, registry core.Registry, n
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	for _, m := range machines {
-		if message := m.Config().VM.PostUpMessage.V; message != "" {
-			inv.UI.Info("")
-			m.UI().Success(fmt.Sprintf(postUp, m.Name(), message))
-		}
-	}
+	project.PostUpMessages(inv.UI, machines)
 	return 0, nil
 }

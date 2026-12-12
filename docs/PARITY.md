@@ -40,8 +40,8 @@ which is not installed.
 | `bundler.rb, patches/` | Ruby gem resolution and workarounds | - | - | Excluded | Ruby only |
 | `action.rb, action/{builder,runner,primary_runner,warden,hook}.rb` | Middleware pipeline, rollback, hooks | `internal/action` | P0 | Implemented | Phase 3 |
 | `action/builtin/box_*, handle_box*` | Box add, remove, update checks | `internal/box` | P0 | Implemented | Phases 4 and 5; box_update stub dropped |
-| `action/builtin/ (other)` | Confirm, halt, wait, provision, ports, disks, cloud-init | `internal/action`, `internal/provider/virtualbox` | P0 | Partially Implemented | Confirm, halt, wait, ports and provisioning in Phases 5 and 6; disks and cloud-init later |
-| `action/general/` | Packaging | `internal/box` | P2 | Planned | Phase 7 |
+| `action/builtin/ (other)` | Confirm, halt, wait, provision, ports, disks, cloud-init | `internal/action`, `internal/provider/virtualbox` | P0 | Implemented | Phases 5 to 7; on VirtualBox |
+| `action/general/` | Packaging | `internal/box`, `internal/command/packagecmd` | P2 | Implemented | Phase 7; ADR-035 |
 | `batch_action.rb` | Serial and parallel machine actions | `internal/core` | P1 | Implemented | Phase 3 |
 | `capability_host.rb, guest.rb, host.rb` | Guest and host detection, capabilities | `internal/guest, internal/host` | P0 | Designed | Phase 5 |
 | `plugin/v2/provider.rb` | Provider contract | `internal/core` | P0 | Partially Implemented | Phase 3 |
@@ -61,11 +61,11 @@ which is not installed.
 
 | Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
 |---|---|---|---|---|---|
-| `providers/virtualbox` | VirtualBox lifecycle, network, disks, snapshots | `internal/provider/virtualbox` | P0 | Partially Implemented | Phases 5 and 6: lifecycle, NAT ports, networks; disks and snapshots later; ADR-032, ADR-033 |
+| `providers/virtualbox` | VirtualBox lifecycle, network, disks, snapshots | `internal/provider/virtualbox` | P0 | Partially Implemented | Phases 5 to 7; no linked clones; ADR-032, ADR-033, ADR-035 |
 | `providers/docker` | Containers as machines | `internal/provider/docker` | P1 | Planned | Phase 8 |
 | `providers/hyperv` | Hyper-V through PowerShell | `internal/provider/hyperv` | P1 | Planned | Phase 8 |
 | `communicators/ssh` | Default communicator, key insertion | `internal/communicator/ssh` | P0 | Implemented | Phase 5; not supported: `ssh.config`, `verify_host_key = :always`, key passphrases |
-| `communicators/none` | Always-ready stub | `internal/communicator/none` | P2 | Planned | Phase 7 |
+| `communicators/none` | Always-ready stub | `internal/provider/virtualbox` | P2 | Implemented | Phase 7; refuses guest work instead of pretending (ADR-035) |
 | `communicators/winrm` | Windows remoting | `internal/communicator/winrm` | P2 | Planned | Phase 9 |
 | `communicators/winssh` | SSH to Windows guests | `internal/communicator/winssh` | P2 | Planned | Phase 9 |
 | `kernel_v2` | vm, ssh, vagrant, push, trigger config | `internal/config` | P0 | Partially Implemented | vm, ssh, vagrant in Phase 2; push and trigger in Phase 9 |
@@ -90,13 +90,13 @@ which is not installed.
 | `commands/provider` | Show provider | `internal/command/provider` | P2 | Partially Implemented | Phase 5; `--install` is not supported |
 | `commands/provision` | Run provisioners | `internal/command/provision` | P1 | Implemented | Phase 6 |
 | `commands/upload` | Upload files | `internal/command/upload` | P1 | Implemented | Phase 6 |
-| `commands/reload` | Restart with new config | `internal/command/reload` | P1 | Planned | Phase 7 |
-| `commands/suspend` | Save state | `internal/command/suspend` | P1 | Planned | Phase 7 |
-| `commands/resume` | Restore state | `internal/command/resume` | P1 | Planned | Phase 7 |
-| `commands/snapshot` | Snapshots | `internal/command/snapshot` | P1 | Planned | Phase 7 |
-| `commands/package` | Make a box | `internal/command/package` | P2 | Planned | Phase 7 |
-| `commands/port` | Forwarded ports | `internal/command/port` | P2 | Planned | Phase 7 |
-| `commands/global-status` | All machines | `internal/command/globalstatus` | P1 | Planned | Phase 7 |
+| `commands/reload` | Restart with new config | `internal/command/reload` | P1 | Implemented | Phase 7 |
+| `commands/suspend` | Save state | `internal/command/suspend` | P1 | Implemented | Phase 7 |
+| `commands/resume` | Restore state | `internal/command/resume` | P1 | Implemented | Phase 7 |
+| `commands/snapshot` | Snapshots | `internal/command/snapshot` | P1 | Implemented | Phase 7 |
+| `commands/package` | Make a box | `internal/command/packagecmd` | P2 | Implemented | Phase 7; VirtualBox only |
+| `commands/port` | Forwarded ports | `internal/command/port` | P2 | Implemented | Phase 7 |
+| `commands/global-status` | All machines | `internal/command/globalstatus` | P1 | Implemented | Phase 7 |
 | `commands/powershell` | PowerShell remoting | `internal/command/powershell` | P3 | Planned | Phase 9 |
 | `commands/push` | Deploy code | `internal/command/push` | P3 | Planned | Phase 9 |
 | `commands/rdp` | Remote desktop | `internal/command/rdp` | P3 | Planned | Phase 9 |

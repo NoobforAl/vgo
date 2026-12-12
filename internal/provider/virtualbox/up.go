@@ -51,10 +51,35 @@ func (p *provider) upChain() action.Chain {
 		p.importBox(),
 		p.matchMAC(),
 	}
-	boot := action.Chain{
+	return action.Chain{
+		p.prepareUp(),
+		branchUp("create_if_new", func(s upStart) bool { return s.create }, create, nil),
+		p.checkOutdated(),
+		branchUp("start", func(s upStart) bool { return s.running },
+			action.Chain{p.alreadyRunning(), p.connectRunning(), p.provision()}, p.startStopped()),
+	}
+}
+
+// startStopped starts a machine that does not run, as the state it was found in
+// asks for.
+func (p *provider) startStopped() action.Chain {
+	return action.Chain{
+		branchUp("start_saved", func(s upStart) bool { return s.saved }, p.resumeSaved(), action.Chain{
+			branchUp("start_paused", func(s upStart) bool { return s.paused },
+				action.Chain{p.unpause()}, p.bootChain()),
+		}),
+	}
+}
+
+// bootChain is Vagrant's action_boot: it sets a machine that is off up and
+// starts it.
+func (p *provider) bootChain() action.Chain {
+	return action.Chain{
 		p.setName(),
 		p.clearForwardedPorts(),
 		p.checkPorts(true),
+		p.cloudInitSetup(),
+		p.configureStorage(),
 		p.prepareFolders(),
 		p.network(),
 		p.forwardPorts(),
@@ -64,42 +89,33 @@ func (p *provider) upChain() action.Chain {
 		p.customize("post-boot"),
 		p.waitForMachine(stateStarting, stateRunning, statePaused),
 		p.customize("post-comm"),
+		inReachable("cloud_init", p.cloudInitWait()),
 		p.checkGuestAdditions(),
 		p.setHostname(),
 		p.configureNetworks(),
 		p.enableFolders(),
 		p.provision(),
 	}
-	resume := action.Chain{
+}
+
+// resumeSaved starts a machine from its saved state.
+func (p *provider) resumeSaved() action.Chain {
+	return action.Chain{
 		p.checkPorts(false),
 		p.boot("Resuming suspended VM..."),
 		p.waitForMachine(stateRestoring, stateRunning),
 		p.provision(),
 	}
-	// Which of these applies is known once the first step has asked.
-	stopped := action.Chain{
-		branchUp("start_saved", func(s upStart) bool { return s.saved }, resume, action.Chain{
-			branchUp("start_paused", func(s upStart) bool { return s.paused },
-				action.Chain{p.unpause()}, boot),
-		}),
-	}
-	return action.Chain{
-		p.prepareUp(),
-		branchUp("create_if_new", func(s upStart) bool { return s.create }, create, nil),
-		p.checkOutdated(),
-		branchUp("start", func(s upStart) bool { return s.running },
-			action.Chain{p.alreadyRunning(), p.connectRunning(), p.provision()}, stopped),
-	}
 }
 
-// branchUp branches on how "up" found the machine.
+// branchUp branches on how the machine was found.
 func branchUp(name string, cond func(upStart) bool, then, otherwise action.Chain) action.Step {
+	return branchOn(name, func(r *action.Run) bool { return cond(started(r)) }, then, otherwise)
+}
+
+func branchOn(name string, cond func(*action.Run) bool, then, otherwise action.Chain) action.Step {
 	return action.Step{ID: stepID(name), New: func() action.Middleware {
-		return &action.Branch{
-			Cond: func(r *action.Run) bool { return cond(started(r)) },
-			Then: then,
-			Else: otherwise,
-		}
+		return &action.Branch{Cond: cond, Then: then, Else: otherwise}
 	}}
 }
 
@@ -143,19 +159,25 @@ func (p *provider) prepareUp() action.Step {
 			case at.paused:
 				phases = phasesPaused
 			}
-			s.task = p.Progress.Start(fmt.Sprintf("Bringing machine '%s' up", s.m.Name()), phases, ui.Steps)
-			err = next(ctx)
-			if err == nil {
-				s.done()
-			}
-			s.task.Finish(err)
-			return err
+			return p.showProgress(ctx, s, fmt.Sprintf("Bringing machine '%s' up", s.m.Name()), phases, next)
 		})
 	}}
 }
 
-// checkConfiguration refuses what "up" cannot carry out, for what it is going
-// to do with the machine.
+// showProgress shows the phases of the steps that follow.
+func (p *provider) showProgress(ctx context.Context, s *session, title string, phases int64, next action.Next) error {
+	s.task = p.Progress.Start(title, phases, ui.Steps)
+	err := next(ctx)
+	if err == nil {
+		s.done()
+	}
+	s.task.Finish(err)
+	return err
+}
+
+// checkConfiguration refuses what cannot be carried out, for what is going to be
+// done with the machine. "reload" and "snapshot restore" ask before they turn a
+// running machine off, as one that is going to boot.
 func (p *provider) checkConfiguration(s *session, req core.ProvisionRequest, at upStart) error {
 	cfg := s.m.Config()
 	if err := p.checkSupported(cfg, s.d.Version()); err != nil {
@@ -165,11 +187,22 @@ func (p *provider) checkConfiguration(s *session, req core.ProvisionRequest, at 
 	if at.paused {
 		return nil
 	}
+	// The machine is set up when it boots.
+	boots := !at.running && !at.saved
+	if err := checkReachable(s.m, req, boots); err != nil {
+		return err
+	}
 	if err := p.Provisioning.Check(s.m, req); err != nil {
 		return err
 	}
-	// The folders are set up when the machine boots.
-	if at.running || at.saved {
+	if !boots {
+		return nil
+	}
+	if _, err := compileForwards(cfg); err != nil {
+		return err
+	}
+	// No folder is set up in a machine that cannot be reached.
+	if noCommunicator(cfg) {
 		return nil
 	}
 	return p.Folders.Check(s.m)
@@ -178,6 +211,9 @@ func (p *provider) checkConfiguration(s *session, req core.ProvisionRequest, at 
 // prepareFolders is what the synced folders need while the machine is off.
 func (p *provider) prepareFolders() action.Step {
 	return step("synced_folders", func(ctx context.Context, _ *action.Run, s *session) error {
+		if noCommunicator(s.m.Config()) {
+			return p.leaveFoldersOut(ctx, s)
+		}
 		if err := p.Folders.Prepare(ctx, s.m, p); err != nil {
 			return orInterrupted(ctx, fmt.Errorf("prepare the synced folders: %w", err))
 		}

@@ -196,6 +196,13 @@ func (d *Driver) PowerOff(ctx context.Context, uuid string) error {
 	return err
 }
 
+// Suspend writes the machine's memory to disk and turns it off. Start goes on
+// from there.
+func (d *Driver) Suspend(ctx context.Context, uuid string) error {
+	_, err := d.retry(ctx, "controlvm", uuid, "savestate")
+	return err
+}
+
 // Resume unpauses the machine.
 func (d *Driver) Resume(ctx context.Context, uuid string) error {
 	_, err := d.once(ctx, "controlvm", uuid, "resume")

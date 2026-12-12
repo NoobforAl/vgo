@@ -14,6 +14,7 @@ import (
 
 	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/config"
+	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/provider/virtualbox/driver"
 )
 
@@ -26,6 +27,23 @@ type forward struct {
 	id          string
 	rule        driver.Forward
 	autoCorrect bool
+}
+
+var _ core.PortLister = (*provider)(nil)
+
+// ForwardedPorts is Vagrant's "forwarded_ports" capability. It returns the
+// rules VirtualBox has, in which a moved port has its new number; a machine
+// that does not run forwards nothing.
+func (p *provider) ForwardedPorts(ctx context.Context) ([]core.ForwardedPort, error) {
+	info, found, err := p.info(ctx)
+	if err != nil || !found || vmState(info) != stateRunning {
+		return nil, err
+	}
+	out := make([]core.ForwardedPort, len(info.Forwards))
+	for i, f := range info.Forwards {
+		out[i] = core.ForwardedPort{Guest: f.GuestPort, Host: f.HostPort}
+	}
+	return out, nil
 }
 
 // compileForwards reads the forwarded ports of the configuration. Of those with

@@ -18,6 +18,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/cli"
 	"github.com/NoobforAl/vgo/internal/command/project"
 	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/state"
 	"github.com/NoobforAl/vgo/internal/syncedfolder"
 )
@@ -72,13 +73,14 @@ type watcher struct {
 	connect project.Connector
 	detect  project.GuestDetector
 	every   time.Duration
-	rsync   *syncedfolder.Rsync
 	chown   *project.Choice
 }
 
 // machine is one machine and the folders that are watched for it.
 type machine struct {
 	m       *core.Machine
+	host    platform.Platform // as the project of the machine sees it
+	rsync   *syncedfolder.Rsync
 	comm    core.Communicator
 	folders []syncedfolder.RsyncFolder
 }
@@ -104,15 +106,10 @@ func (w *watcher) run(ctx context.Context, registry core.Registry) (code int, er
 		return 1, project.ErrFlagUnsupported.With("flag", "--no-poll").
 			With("reason", "vgo only finds changes by polling")
 	}
-	p, err := project.Open(w.inv, registry)
+	sel, err := project.Select(ctx, w.inv, registry, names, core.TargetOptions{})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{})
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
-	w.rsync = syncedfolder.NewRsync(w.options())
 
 	var all []*machine
 	defer func() {
@@ -123,8 +120,8 @@ func (w *watcher) run(ctx context.Context, registry core.Registry) (code int, er
 		}
 	}()
 	paths := map[string][]watched{}
-	for _, m := range machines {
-		prepared, err := w.prepare(ctx, m)
+	for _, m := range sel.Machines {
+		prepared, err := w.prepare(ctx, m, sel.Platform(m))
 		if err != nil {
 			return 1, err
 		}
@@ -146,18 +143,18 @@ func (w *watcher) run(ctx context.Context, registry core.Registry) (code int, er
 	return 0, nil
 }
 
-func (w *watcher) options() syncedfolder.Options {
-	return syncedfolder.Options{Platform: w.inv.Platform, Runner: w.inv.Runner}
+func (w *watcher) options(host platform.Platform) syncedfolder.Options {
+	return syncedfolder.Options{Platform: host, Runner: w.inv.Runner}
 }
 
 // prepare finds the folders of a machine and copies them once, if it is up. It
 // returns nil for a machine with nothing to copy.
-func (w *watcher) prepare(ctx context.Context, m *core.Machine) (*machine, error) {
+func (w *watcher) prepare(ctx context.Context, m *core.Machine, host platform.Platform) (*machine, error) {
 	st, err := m.State(ctx)
 	if err != nil || st.ID == core.StateNotCreated {
 		return nil, err //nolint:wrapcheck // already names the machine
 	}
-	folders, err := w.folders(m)
+	folders, err := w.folders(m, host)
 	if err != nil || len(folders) == 0 {
 		return nil, err
 	}
@@ -165,7 +162,10 @@ func (w *watcher) prepare(ctx context.Context, m *core.Machine) (*machine, error
 	if err != nil {
 		return nil, err //nolint:wrapcheck // already names the machine
 	}
-	out := &machine{m: m, comm: comm, folders: folders}
+	out := &machine{
+		m: m, host: host, comm: comm, folders: folders,
+		rsync: syncedfolder.NewRsync(w.options(host)),
+	}
 	if st.ID != project.Running {
 		return out, nil
 	}
@@ -180,12 +180,12 @@ func (w *watcher) prepare(ctx context.Context, m *core.Machine) (*machine, error
 
 // folders returns the folders of the last boot that the configuration still
 // names.
-func (w *watcher) folders(m *core.Machine) ([]syncedfolder.RsyncFolder, error) {
+func (w *watcher) folders(m *core.Machine, host platform.Platform) ([]syncedfolder.RsyncFolder, error) {
 	cached, err := syncedfolder.Remembered(m)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // already names the machine
 	}
-	configured, err := syncedfolder.Configured(w.options(), m)
+	configured, err := syncedfolder.Configured(w.options(host), m)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // already a message for the user
 	}
@@ -213,7 +213,7 @@ func (w *watcher) sync(ctx context.Context, v watched) error {
 	if err != nil {
 		return err //nolint:wrapcheck // already names the machine
 	}
-	return w.rsync.Sync(ctx, target, v.folder) //nolint:wrapcheck // already a message for the user
+	return v.machine.rsync.Sync(ctx, target, v.folder) //nolint:wrapcheck // already a message for the user
 }
 
 // stopped says whether the user asked to stop.
@@ -230,15 +230,14 @@ func (w *watcher) stopped(ctx context.Context) bool {
 // the user asks to stop.
 func (w *watcher) watch(ctx context.Context, paths map[string][]watched) {
 	sorted := slices.Sorted(maps.Keys(paths))
-	dotfile, _ := state.DotfileName(w.inv.Platform)
-	own := []string{state.DefaultDotfileName + "/", ".vagrant/", filepath.Base(dotfile) + "/"}
-
 	skips := map[string]matcher{}
 	seen := map[string]map[string]entry{}
 	for _, path := range sorted {
 		var each []matcher
 		for _, v := range paths[path] {
 			v.machine.m.UI().Info("Watching: " + path)
+			dotfile, _ := state.DotfileName(v.machine.host)
+			own := []string{state.DefaultDotfileName + "/", ".vagrant/", filepath.Base(dotfile) + "/"}
 			each = append(each, ignored(own, v.folder.Exclude, v.folder.Args))
 		}
 		// A file is left out only when no machine wants it.

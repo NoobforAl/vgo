@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	// sharesFile records the names of the shared folders vgo added to a machine,
-	// which are the ones it may remove.
+	// sharesFile records the names of every shared folder vgo ever added to a
+	// machine, which are the ones it may remove. A name stays when its folder is
+	// gone: restoring a snapshot brings the folder back.
 	sharesFile = "virtualbox_shares"
 	// symlinkWarningFile says that the warning about links has been shown.
 	symlinkWarningFile = "vbox_symlink_create_warning"
@@ -67,7 +68,7 @@ func (p *provider) SetShares(ctx context.Context, shares []core.Share) error {
 		return err
 	}
 	// Recorded before they are added, so that a run that fails half way leaves
-	// nothing vgo would not remove the next time.
+	// nothing vgo would not remove the next time. Names are never taken out.
 	all := slices.Concat(before, names)
 	slices.Sort(all)
 	if err := p.recordShares(slices.Compact(all)); err != nil {
@@ -99,9 +100,6 @@ func (p *provider) SetShares(ctx context.Context, shares []core.Share) error {
 		if err := d.AddShare(ctx, id, share.Name, p.hostPath(share.HostPath)); err != nil {
 			return err
 		}
-	}
-	if err := p.recordShares(names); err != nil {
-		return err
 	}
 	if links {
 		return p.warnSymlinks()

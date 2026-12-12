@@ -20,6 +20,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/apperr"
 	"github.com/NoobforAl/vgo/internal/cli"
 	"github.com/NoobforAl/vgo/internal/command/project"
+	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/core"
 )
 
@@ -104,16 +105,13 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry,
 		return 1, errSourceMissing.With("source", source)
 	}
 
-	p, err := project.Open(inv, registry)
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
+	finder := project.NewFinder(inv, registry)
 	var destination, guest string
 	switch len(args) {
 	case 3:
 		destination, guest = args[1], args[2]
 	case 2:
-		created, createdErr := isCreated(ctx, p, args[1])
+		created, createdErr := isCreated(ctx, finder, args[1])
 		if createdErr != nil {
 			return 1, createdErr
 		}
@@ -138,12 +136,12 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry,
 	if guest != "" {
 		names = []string{guest}
 	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{Single: true})
+	sel, err := finder.Select(ctx, names, core.TargetOptions{Single: true})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	// Single gives exactly one machine.
-	destination, err = transfer(ctx, inv, machines[0], connect, detect, o, source, destination, info.IsDir())
+	destination, err = transfer(ctx, inv, sel.Machines[0], connect, detect, o, source, destination, info.IsDir())
 	if err != nil {
 		return 1, err
 	}
@@ -151,9 +149,18 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry,
 	return 0, nil
 }
 
-// isCreated says whether name is a machine that exists, which makes the second
-// argument a machine and not a destination.
-func isCreated(ctx context.Context, p *project.Project, name string) (bool, error) {
+// isCreated says whether name is a machine of this directory that exists, which
+// makes the second argument a machine and not a destination. As in Vagrant, an
+// ID of the global index counts only as the third argument.
+func isCreated(ctx context.Context, finder *project.Finder, name string) (bool, error) {
+	p, err := finder.Local()
+	// Outside a project the machine can only come by its ID, after this.
+	if errors.Is(err, load.ErrNoEnvironment) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err //nolint:wrapcheck // already a message for the user
+	}
 	if !slices.Contains(p.MachineNames(), name) {
 		return false, nil
 	}

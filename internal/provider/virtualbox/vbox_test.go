@@ -27,6 +27,8 @@ type fakeVM struct {
 	// attached maps an adapter to the host-only, bridged or internal name.
 	attached map[int]string
 	shares   []string // the names of the permanent shared folders
+	// extra is state of the fake commands of a feature.
+	extra map[string][]string
 }
 
 type fakeVBox struct {
@@ -73,6 +75,7 @@ func (f *fakeVBox) create(name string) *fakeVM {
 		name: name, id: fmt.Sprintf("00000000-0000-0000-0000-%012d", f.next), state: "poweroff",
 		nics: map[int]string{1: "nat"}, forwards: map[int][]string{}, additions: "7.2.22",
 		macs: map[int]string{1: "080027000001"}, attached: map[int]string{},
+		extra: map[string][]string{},
 	}
 	f.vms = append(f.vms, vm)
 	return vm
@@ -179,8 +182,23 @@ func (f *fakeVBox) Run(_ context.Context, c process.Command) (process.Result, er
 	return res, nil
 }
 
+// The hooks below let the test file of a feature teach the fake its commands,
+// in an init function. They are called with the fake locked.
+var (
+	// fakeCommands answers by the first word of a command. A result of false
+	// leaves the command to the fake.
+	fakeCommands = map[string]func(f *fakeVBox, args []string) (process.Result, bool){}
+	// fakeInfo adds lines to what "showvminfo" says about a machine.
+	fakeInfo []func(vm *fakeVM) string
+)
+
 func (f *fakeVBox) run(c process.Command) process.Result {
 	a := c.Args
+	if answer, ok := fakeCommands[a[0]]; ok {
+		if res, handled := answer(f, a); handled {
+			return res
+		}
+	}
 	switch a[0] {
 	case "--version":
 		return ok("7.2.22r175245\n")
@@ -370,6 +388,9 @@ func showInfo(vm *fakeVM) string {
 	}
 	for i, name := range vm.shares {
 		fmt.Fprintf(&b, "SharedFolderNameMachineMapping%d=%q\n", i+1, name)
+	}
+	for _, extra := range fakeInfo {
+		b.WriteString(extra(vm))
 	}
 	return b.String()
 }

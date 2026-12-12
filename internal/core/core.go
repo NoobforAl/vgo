@@ -67,6 +67,10 @@ type ProviderDescriptor struct {
 	Usable func(ctx context.Context) error
 	// New returns the provider of one machine. It writes nothing.
 	New func(m MachineContext) (Provider, error)
+	// PackageBase writes a box of a machine vgo did not make, known by its name
+	// or ID, for "package --base". It changes nothing on that machine. Nil if
+	// the provider cannot.
+	PackageBase func(ctx context.Context, name string, req PackageRequest, u ui.UI) error
 }
 
 // MachineContext is what a provider knows about its machine.

@@ -170,6 +170,12 @@ func (p *provider) waitForMachine(states ...string) action.Step {
 		s.phase("Waiting for the machine")
 		cfg := s.m.Config()
 		u := s.m.UI()
+		if noCommunicator(cfg) {
+			if err = p.startedUnreached(ctx, s, states); err != nil {
+				return err
+			}
+			return next(ctx)
+		}
 		u.Output("Waiting for machine to boot. This may take a few minutes...")
 		c, err := p.Connect(s.m, p.SSHInfo)
 		if err != nil {
@@ -198,6 +204,26 @@ func (p *provider) waitForMachine(states ...string) action.Step {
 		s.comm, s.guest, s.ready = c, guest, true
 		return next(ctx)
 	})
+}
+
+// startedUnreached takes the place of the wait for a machine that cannot be
+// reached: VirtualBox is all there is to ask.
+func (p *provider) startedUnreached(ctx context.Context, s *session, states []string) error {
+	state, err := p.State(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(states, string(state.ID)) {
+		return ErrBootBadState.With("valid", strings.Join(states, ", ")).With("invalid", state.ID)
+	}
+	s.m.UI().Warn("The machine uses the 'none' communicator. vgo has started it, but does not\n" +
+		"wait for the system in it, so boot_timeout does not apply, does not check its\n" +
+		"guest additions and leaves its login as the box has it.")
+	if len(s.m.Config().VM.CloudInits) > 0 {
+		s.m.UI().Warn("vgo does not wait for cloud-init either, so it does not learn whether it ran:\n" +
+			"the user data is given to the machine again on every boot.")
+	}
+	return nil
 }
 
 // awaitReady waits for the communicator, and gives up when the time is over,
@@ -248,7 +274,8 @@ func (p *provider) awaitReady(ctx context.Context, c core.Communicator, timeout 
 // of another version than VirtualBox.
 func (p *provider) checkGuestAdditions() action.Step {
 	return step("check_guest_additions", func(ctx context.Context, _ *action.Run, s *session) error {
-		if !s.m.Config().VM.VirtualBox.CheckGuestAdditions.V {
+		// Without waiting for the machine there is nothing to ask yet.
+		if cfg := s.m.Config(); !cfg.VM.VirtualBox.CheckGuestAdditions.V || noCommunicator(cfg) {
 			return nil
 		}
 		u := s.m.UI()

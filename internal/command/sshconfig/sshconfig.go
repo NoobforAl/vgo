@@ -49,15 +49,11 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	if done {
 		return 0, nil
 	}
-	p, err := project.Open(inv, registry)
+	sel, err := project.Select(ctx, inv, registry, names, core.TargetOptions{})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{})
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
-	for _, m := range machines {
+	for _, m := range sel.Machines {
 		info, err := project.SSHInfo(ctx, inv.Platform, m)
 		if err != nil {
 			return 1, err //nolint:wrapcheck // already a message for the user

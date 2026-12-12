@@ -18,8 +18,12 @@ const notCreatedMessage = "VM not created. Moving on..."
 
 // haltChain is Vagrant's action_halt.
 func (p *provider) haltChain() action.Chain {
+	return append(action.Chain{p.prepareExisting("prepare_halt")}, p.stopSteps()...)
+}
+
+// stopSteps turn the machine off, whatever it is doing.
+func (p *provider) stopSteps() action.Chain {
 	return action.Chain{
-		p.prepareStop(),
 		p.discardState(),
 		p.unpauseToHalt(),
 		p.gracefulHalt(),
@@ -32,24 +36,34 @@ func (p *provider) destroyChain() action.Chain {
 	return append(p.haltChain(), p.destroy())
 }
 
-// prepareStop ends the chain when there is no machine.
-func (p *provider) prepareStop() action.Step {
-	return action.Step{ID: stepID("prepare_halt"), New: func() action.Middleware {
+// openExisting opens a session for a machine that is there, and returns its
+// state. Without a machine it says so and returns no session.
+func (p *provider) openExisting(ctx context.Context, r *action.Run) (*session, string, error) {
+	s, err := p.open(ctx, r)
+	if err != nil {
+		return nil, "", err
+	}
+	state, err := p.State(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	switch {
+	case state.ID == core.StateNotCreated:
+		s.m.UI().Info(notCreatedMessage)
+		return nil, "", nil
+	case string(state.ID) == stateInaccessible:
+		return nil, "", ErrInaccessible
+	}
+	return s, string(state.ID), nil
+}
+
+// prepareExisting ends the chain when there is no machine.
+func (p *provider) prepareExisting(name string) action.Step {
+	return action.Step{ID: stepID(name), New: func() action.Middleware {
 		return middleware(func(ctx context.Context, r *action.Run, next action.Next) error {
-			s, err := p.open(ctx, r)
-			if err != nil {
+			s, _, err := p.openExisting(ctx, r)
+			if err != nil || s == nil {
 				return err
-			}
-			state, err := p.State(ctx)
-			if err != nil {
-				return err
-			}
-			switch {
-			case state.ID == core.StateNotCreated:
-				s.m.UI().Info(notCreatedMessage)
-				return nil
-			case string(state.ID) == stateInaccessible:
-				return ErrInaccessible
 			}
 			return next(ctx)
 		})
@@ -102,6 +116,11 @@ func (p *provider) gracefulHalt() action.Step {
 			return err
 		}
 		u := s.m.UI()
+		if noCommunicator(s.m.Config()) {
+			u.Warn("The machine uses the 'none' communicator, so vgo cannot ask it to shut\n" +
+				"down. Its power is cut instead.")
+			return nil
+		}
 		u.Output("Attempting graceful shutdown of VM...")
 
 		wait, cancel := interruptible(ctx)
@@ -190,9 +209,16 @@ func (p *provider) forcedHalt() action.Step {
 func (p *provider) destroy() action.Step {
 	return step("destroy", func(ctx context.Context, _ *action.Run, s *session) error {
 		s.m.UI().Info("Destroying VM and associated drives...")
+		// Read first: the record goes with the data of the machine. One that
+		// cannot be read does not keep the machine from being destroyed.
+		disks, err := loadDisks(s)
+		if err != nil {
+			s.m.UI().Warn("Disks that are not attached are not looked for: " + err.Error())
+		}
 		if err := s.d.Delete(ctx, s.id()); err != nil && !errors.Is(err, driver.ErrVMNotFound) {
 			return err
 		}
+		deleteDetached(ctx, s, disks)
 		return s.m.SetID(ctx, "")
 	})
 }

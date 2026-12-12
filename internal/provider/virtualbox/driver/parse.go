@@ -4,7 +4,9 @@
 package driver
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -24,6 +26,35 @@ type Info struct {
 	Shares                []string
 	Forwards              []Forward
 	GuestAdditionsVersion string
+	// CfgFile is the settings file of the machine, in its folder.
+	CfgFile string
+	// Controllers are the storage controllers, in the order of VirtualBox.
+	Controllers []Controller
+}
+
+// Controller is a storage controller of a machine.
+type Controller struct {
+	Name, Type string
+	Ports      int      // the most ports it can have
+	Media      []Medium // what its ports hold
+}
+
+// Medium is what one device of a controller holds.
+type Medium struct {
+	Port, Device int
+	Location     string // a path, or "emptydrive" for a drive without a disc
+	UUID         string // empty for an empty drive
+}
+
+// HDD is a hard disk VirtualBox has registered.
+type HDD struct {
+	UUID     string
+	Parent   string // the disk a snapshot's image builds on; empty for none
+	Location string
+	Format   string // "VDI", "VMDK" or "VHD"
+	// CapacityMB is how large the disk is to the guest, in MiB.
+	CapacityMB int64
+	Machines   []string // the IDs of the machines that hold it
 }
 
 // Forward is one NAT port forwarding rule.
@@ -48,6 +79,8 @@ func ParseInfo(output string) Info {
 	info := Info{NICs: map[int]string{}, MACs: map[int]string{}}
 	// The rules follow the adapter they belong to.
 	adapter := 0
+	// The media are named after their controller, so they are read at the end.
+	all := map[string]string{}
 	for line := range strings.Lines(output) {
 		key, value, ok := strings.Cut(strings.TrimRight(line, "\r\n"), "=")
 		if !ok {
@@ -55,7 +88,10 @@ func ParseInfo(output string) Info {
 		}
 		key = strings.Trim(key, `"`)
 		value = strings.TrimSuffix(strings.TrimPrefix(value, `"`), `"`)
+		all[key] = value
 		switch {
+		case key == "CfgFile":
+			info.CfgFile = unescape(value)
 		case key == "name":
 			info.Name = value
 			info.Inaccessible = info.Inaccessible || value == "<inaccessible>"
@@ -82,7 +118,111 @@ func ParseInfo(output string) Info {
 			}
 		}
 	}
+	info.Controllers = parseControllers(all)
 	return info
+}
+
+// unescape undoes the escaping of paths in machine readable output.
+var unescape = strings.NewReplacer(`\\`, `\`, `\"`, `"`).Replace
+
+var mediumSlot = regexp.MustCompile(`^(\d+)-(\d+)$`)
+
+// parseControllers reads the storage of a machine: "storagecontrollername0",
+// its "type" and "maxportcount", and for each device "<name>-<port>-<device>"
+// and "<name>-ImageUUID-<port>-<device>".
+func parseControllers(all map[string]string) []Controller {
+	var out []Controller
+	for n := 0; ; n++ {
+		i := strconv.Itoa(n)
+		name, ok := all["storagecontrollername"+i]
+		if !ok {
+			return out
+		}
+		c := Controller{Name: unescape(name), Type: all["storagecontrollertype"+i]}
+		// A count that is missing leaves no free port, so nothing is attached.
+		if ports, err := strconv.Atoi(all["storagecontrollermaxportcount"+i]); err == nil {
+			c.Ports = ports
+		}
+		for key, value := range all {
+			slot, ok := strings.CutPrefix(key, name+"-")
+			m := mediumSlot.FindStringSubmatch(slot)
+			if !ok || m == nil || value == "none" {
+				continue
+			}
+			// The pattern leaves only digits.
+			port, errPort := strconv.Atoi(m[1])
+			device, errDevice := strconv.Atoi(m[2])
+			if errPort != nil || errDevice != nil {
+				continue
+			}
+			c.Media = append(c.Media, Medium{
+				Port: port, Device: device, Location: unescape(value), UUID: all[name+"-ImageUUID-"+slot],
+			})
+		}
+		slices.SortFunc(c.Media, func(a, b Medium) int {
+			return cmp.Or(cmp.Compare(a.Port, b.Port), cmp.Compare(a.Device, b.Device))
+		})
+		out = append(out, c)
+	}
+}
+
+var (
+	bracketed = regexp.MustCompile(`\[[^\]]*\]`)
+	userID    = regexp.MustCompile(`\(UUID: ([0-9a-fA-F-]{36})\)`)
+)
+
+// parseHDDs reads "list --long hdds": a block of "key: value" lines for each
+// disk, in which an indented line goes on with the key before it.
+func parseHDDs(output string) []HDD {
+	var out []HDD
+	var d HDD
+	key := ""
+	end := func() {
+		if d.UUID != "" {
+			out = append(out, d)
+		}
+		d, key = HDD{}, ""
+	}
+	for line := range strings.Lines(output) {
+		line = strings.TrimRight(line, "\r\n")
+		if strings.TrimSpace(line) == "" {
+			end()
+			continue
+		}
+		value := line
+		if line[0] != ' ' && line[0] != '\t' {
+			var ok bool
+			if key, value, ok = strings.Cut(line, ":"); !ok {
+				key = ""
+				continue
+			}
+		}
+		value = strings.TrimSpace(value)
+		switch key {
+		case "UUID":
+			d.UUID = value
+		case "Parent UUID":
+			if value != "base" {
+				d.Parent = value
+			}
+		case "Location":
+			d.Location = value
+		case "Storage format":
+			d.Format = strings.ToUpper(value)
+		case "Capacity":
+			number, _, _ := strings.Cut(value, " ")
+			if mb, err := strconv.ParseInt(number, 10, 64); err == nil {
+				d.CapacityMB = mb
+			}
+		case "In use by VMs":
+			// The names in brackets are snapshots, not machines.
+			for _, m := range userID.FindAllStringSubmatch(bracketed.ReplaceAllString(value, ""), -1) {
+				d.Machines = append(d.Machines, m[1])
+			}
+		}
+	}
+	end()
+	return out
 }
 
 // parseForward reads "name,protocol,hostip,hostport,guestip,guestport". The

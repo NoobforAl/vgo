@@ -192,7 +192,15 @@ Deliverables: `reload`, `suspend`, `resume`, `snapshot`, `package`, `port`,
 Tests: snapshot push and pop; a packaged box can be added and booted.
 Done when: each command passes an integration test.
 
-- [ ] Not started
+- [x] The commands, `package`, data and primary disks, cloud-init and the `none`
+      communicator; machines by ID; differences are in ADR-035
+- [x] `make integration` passed on this machine (Alpine, 2026-12-12); `-race`
+      passes on Linux
+- [ ] `global-status --prune` and `suspend --all-global`: fake provider only
+- [ ] Never run for real: waiting for cloud-init (the test box has none; its
+      seed image was read in the guest), DVD disks, `package` of a machine with
+      cloud-init
+- [ ] `internal/communicator/ssh` tests do not run on this Windows machine
 
 ## Phase 8: Docker and Hyper-V
 

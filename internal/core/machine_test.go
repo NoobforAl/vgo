@@ -283,10 +283,10 @@ func TestStateDuringActions(t *testing.T) {
 
 func TestUnsupportedAction(t *testing.T) {
 	f := newFixture(t, single)
-	err := f.machine(f.open(), "default").Action(t.Context(), "suspend")
+	err := f.machine(f.open(), "default").Action(t.Context(), "nope")
 	if !errors.Is(err, core.ErrUnsupportedAction) ||
 		apperr.Class(err) != "Vagrant::Errors::UnimplementedProviderAction" ||
-		!strings.Contains(err.Error(), "'suspend'") || !strings.Contains(err.Error(), "'fake'") {
+		!strings.Contains(err.Error(), "'nope'") || !strings.Contains(err.Error(), "'fake'") {
 		t.Errorf("got %v", err)
 	}
 }

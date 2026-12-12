@@ -58,6 +58,23 @@ func TestSetSharesReplacesOnlyWhatVgoMade(t *testing.T) {
 	}
 }
 
+// A snapshot taken before a folder left the Vagrantfile still has it.
+func TestSetSharesRemovesAFolderThatCameBack(t *testing.T) {
+	h := newHarness(t, project)
+	h.addBox()
+	h.folders.shares = []core.Share{{Name: "gone", HostPath: h.project}}
+	id := h.up().ID()
+	h.vbox.setState(id, "poweroff")
+	h.folders.shares = nil
+	h.up()
+	h.vbox.setState(id, "poweroff")
+	h.vbox.addShare(id, "gone")
+	h.up()
+	if got := h.only().shares; len(got) != 0 {
+		t.Errorf("shares = %q", got)
+	}
+}
+
 func TestSetSharesRefusesBeforeChanging(t *testing.T) {
 	h := newHarness(t, project)
 	h.addBox()

@@ -46,16 +46,12 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 		return 1, project.ErrFlagUnsupported.With("flag", "--install").
 			With("reason", "install a provider with \"vgo install <name>\"")
 	}
-	p, err := project.Open(inv, registry)
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{Single: true})
+	sel, err := project.Select(ctx, inv, registry, names, core.TargetOptions{Single: true})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	// Single gives exactly one machine.
-	m := machines[0]
+	m := sel.Machines[0]
 	m.UI().Machine("provider-name", m.ProviderName())
 	inv.UI.Output(m.ProviderName())
 	if *usable && m.Descriptor().Usable(ctx) != nil {

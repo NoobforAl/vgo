@@ -107,16 +107,12 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	}
 	req.command, req.hasCommand, req.plain, req.tty = *command, fs.Changed("command"), *plain, *tty
 
-	p, err := project.Open(inv, registry)
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{Single: true})
+	sel, err := project.Select(ctx, inv, registry, names, core.TargetOptions{Single: true})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	// Single gives exactly one machine.
-	return connect(ctx, inv, machines[0], req)
+	return connect(ctx, inv, sel.Machines[0], req)
 }
 
 func connect(ctx context.Context, inv *cli.Invocation, m *core.Machine, req request) (int, error) {

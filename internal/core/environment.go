@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -116,7 +117,8 @@ func (e *Environment) activeProviders(name string) ([]string, error) {
 
 // Machine returns the named machine. A machine that exists keeps its provider,
 // and requesting another one is an error. Otherwise the requested provider is
-// used, or the default one if it is empty. It writes nothing.
+// used, or the default one if it is empty. It writes nothing, except to the
+// global index when the project has moved.
 func (e *Environment) Machine(ctx context.Context, name, provider string) (*Machine, error) {
 	if _, err := e.configured(name); err != nil {
 		return nil, err
@@ -192,8 +194,53 @@ func (e *Environment) newMachine(ctx context.Context, name, provider string) (*M
 	if m.impl == nil {
 		return nil, fmt.Errorf("set up the provider %q of machine %q: it returned nothing", provider, name)
 	}
+	if err = e.noteMoved(ctx, m); err != nil {
+		return nil, fmt.Errorf("update the machine index for %q: %w", name, err)
+	}
 	m.ui.Machine("metadata", "provider", provider)
 	return m, nil
+}
+
+const movedWarning = "This machine used to live in %s but it's now at %s.\n" +
+	"Depending on your current provider you may need to change the name of\n" +
+	"the machine to run it as a different machine."
+
+// noteMoved warns when a machine was last used from another directory, as
+// Vagrant does, and points the global index here, so that the ID of the machine
+// keeps working.
+func (e *Environment) noteMoved(ctx context.Context, m *Machine) error {
+	if m.indexID == "" {
+		return nil
+	}
+	moved := func() (state.Entry, bool, error) {
+		entry, ok, err := e.opts.Home.Index().Get(m.indexID)
+		return entry, ok && !sameDir(entry.ProjectDir, m.ProjectDir()), err
+	}
+	// The lock is taken only when there is something to write.
+	if _, changed, err := moved(); err != nil || !changed {
+		return err
+	}
+	return m.exclusive(ctx, func() error {
+		entry, changed, err := moved()
+		if err != nil || !changed {
+			return err
+		}
+		m.ui.Warn(fmt.Sprintf(movedWarning, entry.ProjectDir, m.ProjectDir()))
+		entry.ProjectDir, entry.DotfileDir = m.ProjectDir(), e.opts.State.Dir()
+		entry.VagrantfileName = e.projectFileName()
+		_, err = e.opts.Home.Index().Set(ctx, entry)
+		return err
+	})
+}
+
+// sameDir says whether two paths name one directory, however they are spelled.
+func sameDir(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	x, errA := os.Stat(a)
+	y, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(x, y)
 }
 
 // reloadConfig resolves the files of the project again for one provider.

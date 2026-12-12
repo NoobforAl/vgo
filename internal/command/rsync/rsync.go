@@ -48,18 +48,13 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry,
 	if done {
 		return 0, nil
 	}
-	p, err := project.Open(inv, registry)
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{})
+	sel, err := project.Select(ctx, inv, registry, names, core.TargetOptions{})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 
-	rsync := syncedfolder.NewRsync(syncedfolder.Options{Platform: inv.Platform, Runner: inv.Runner})
 	code := 0
-	err = p.RunBatch(ctx, machines, false, func(ctx context.Context, m *core.Machine) (err error) {
+	err = sel.RunBatch(ctx, false, func(ctx context.Context, m *core.Machine) (err error) {
 		st, err := m.State(ctx)
 		if err != nil {
 			return err //nolint:wrapcheck // already names the machine
@@ -95,6 +90,8 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry,
 		if err != nil {
 			return err //nolint:wrapcheck // already names the machine
 		}
+		// The state directory, which rsync leaves out, is the project's.
+		rsync := syncedfolder.NewRsync(syncedfolder.Options{Platform: sel.Platform(m), Runner: inv.Runner})
 		for _, f := range folders {
 			if chown.Given {
 				f.Ownership = chown.Value

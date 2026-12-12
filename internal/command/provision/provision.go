@@ -41,24 +41,20 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	if done {
 		return 0, nil
 	}
-	p, err := project.Open(inv, registry)
-	if err != nil {
-		return 1, err //nolint:wrapcheck // already a message for the user
-	}
-	machines, err := p.Targets(ctx, names, core.TargetOptions{})
+	sel, err := project.Select(ctx, inv, registry, names, core.TargetOptions{})
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	// Every machine is checked before the first one is touched.
-	if err = p.Validate(inv.UI, machines); err != nil {
+	if err = sel.Validate(inv.UI); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	if err = project.CheckProvisionWith(machines, flags.Only()); err != nil {
+	if err = project.CheckProvisionWith(sel.Machines, flags.Only()); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	// Asked for by name, provisioners run again.
 	request := core.ProvisionRequest{Mode: core.ProvisionForced, Only: flags.Only()}
-	err = p.RunBatch(ctx, machines, false, func(ctx context.Context, m *core.Machine) error {
+	err = sel.RunBatch(ctx, false, func(ctx context.Context, m *core.Machine) error {
 		return m.Action(ctx, "provision", func(r *action.Run) { //nolint:wrapcheck // already a message for the user
 			core.ProvisionKey.Set(r, request)
 		})

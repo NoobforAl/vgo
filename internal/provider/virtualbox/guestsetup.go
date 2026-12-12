@@ -7,10 +7,13 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/NoobforAl/vgo/internal/action"
+	"github.com/NoobforAl/vgo/internal/apperr"
 	"github.com/NoobforAl/vgo/internal/config"
+	"github.com/NoobforAl/vgo/internal/config/source"
 	"github.com/NoobforAl/vgo/internal/core"
 )
 
@@ -20,6 +23,91 @@ const notRunningMessage = "VM is not currently running. Please, first bring it u
 // hasFolders reports whether the machine has a folder to set up in the guest.
 func hasFolders(cfg *config.Config) bool {
 	return slices.ContainsFunc(cfg.VM.SyncedFolders, func(f *config.SyncedFolder) bool { return !f.Disabled.V })
+}
+
+// communicatorNone is the communicator that reaches nothing: the machine is
+// made, started and stopped, and nothing is done inside it. Vagrant's answers
+// every command with success; vgo refuses or leaves out the work instead.
+const communicatorNone = "none"
+
+// ErrNeedsCommunicator says that the configuration asks for work inside a machine vgo
+// does not reach.
+var ErrNeedsCommunicator = apperr.New("communicator_none_needs_guest",
+	"The machine '%{name}' uses the 'none' communicator, so vgo cannot do anything\n"+
+		"inside it. Nothing was changed. These settings need it to:\n\n%{settings}")
+
+func noCommunicator(cfg *config.Config) bool { return cfg.VM.Communicator.V == communicatorNone }
+
+// checkReachable refuses what was asked for that only works inside the machine,
+// when it cannot be reached. boots says that the machine is going to be set up,
+// not only provisioned.
+func checkReachable(m core.MachineContext, req core.ProvisionRequest, boots bool) error {
+	cfg := m.Config()
+	if !noCommunicator(cfg) {
+		return nil
+	}
+	var out []string
+	add := func(pos source.Pos, format string, args ...any) {
+		text := "- " + fmt.Sprintf(format, args...)
+		if pos.File != "" {
+			text += fmt.Sprintf(" (%s:%d)", pos.File, pos.Line)
+		}
+		out = append(out, text)
+	}
+	vm := &cfg.VM
+	if req.Mode != core.ProvisionDisabled {
+		for _, pr := range vm.Provisioners {
+			// One that never runs by itself does when it is asked for.
+			if pr.Run.V != "never" || len(req.Only) > 0 {
+				add(pr.Pos, "config.vm.provision %q (--no-provision leaves the provisioners out)", pr.Type)
+			}
+		}
+	}
+	if boots {
+		if vm.Hostname.V != "" && vm.AllowHostsModification.V {
+			add(vm.Hostname.Pos, "config.vm.hostname")
+		}
+		nics, err := compileNetworks(cfg, func(source.Pos, string, ...any) {})
+		if err != nil {
+			return err
+		}
+		for _, n := range nics {
+			if n.configure && n.autoConfig {
+				add(source.Pos{}, "the address of the network on adapter %d: with auto_config: false the\n"+
+					"  adapter is attached and you set the system up yourself", n.slot)
+			}
+		}
+		for _, f := range vm.SyncedFolders {
+			// The folder vgo adds by itself has no place in a file.
+			if !f.Disabled.V && f.Pos.File != "" {
+				add(f.Pos, "config.vm.synced_folder %q (disabled: true turns it off)", f.Name)
+			}
+		}
+	}
+	if len(out) > 0 {
+		return ErrNeedsCommunicator.With("name", m.Name()).With("settings", strings.Join(out, "\n"))
+	}
+	return nil
+}
+
+// leaveFoldersOut says which synced folders are not set up, and takes away those
+// an earlier boot shared.
+func (p *provider) leaveFoldersOut(ctx context.Context, s *session) error {
+	for _, f := range s.m.Config().VM.SyncedFolders {
+		if !f.Disabled.V {
+			s.m.UI().Warn(fmt.Sprintf("The synced folder '%s' is not set up: the machine uses the 'none'\n"+
+				"communicator, so vgo cannot mount it.", f.Name))
+		}
+	}
+	return p.SetShares(ctx, nil)
+}
+
+// inReachable leaves a step out for a machine that cannot be reached.
+func inReachable(name string, guestStep action.Step) action.Step {
+	return branchOn("reachable_"+name, func(r *action.Run) bool {
+		s, ok := sessionKey.Get(r)
+		return !ok || !noCommunicator(s.m.Config())
+	}, action.Chain{guestStep}, nil)
 }
 
 // request is what the user asked about provisioning.
@@ -107,7 +195,7 @@ func (p *provider) configureNetworks() action.Step {
 
 func (p *provider) enableFolders() action.Step {
 	return inGuest("enable_synced_folders", func(ctx context.Context, _ *action.Run, s *session) error {
-		if !hasFolders(s.m.Config()) {
+		if !hasFolders(s.m.Config()) || noCommunicator(s.m.Config()) {
 			return nil
 		}
 		s.task.Describe("Setting up the synced folders")
@@ -169,7 +257,7 @@ func (p *provider) provision() action.Step {
 func (p *provider) connectRunning() action.Step {
 	return around("connect", func(ctx context.Context, r *action.Run, s *session, next action.Next) error {
 		cfg := s.m.Config()
-		if request(r).Mode == core.ProvisionDisabled || len(cfg.VM.Provisioners) == 0 {
+		if request(r).Mode == core.ProvisionDisabled || len(cfg.VM.Provisioners) == 0 || noCommunicator(cfg) {
 			return next(ctx)
 		}
 		c, err := p.Connect(s.m, p.SSHInfo)
@@ -228,6 +316,9 @@ func (p *provider) prepareProvision() action.Step {
 			if req.Mode == core.ProvisionAuto {
 				req.Mode = core.ProvisionForced
 				core.ProvisionKey.Set(r, req)
+			}
+			if err := checkReachable(s.m, req, false); err != nil {
+				return err
 			}
 			if err := p.Provisioning.Check(s.m, req); err != nil {
 				return err

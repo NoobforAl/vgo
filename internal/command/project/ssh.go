@@ -38,8 +38,8 @@ var (
 		WithClass("Vagrant::Errors::SSHKeyBadPermissions")
 
 	ErrCommunicatorUnsupported = apperr.New(apperr.CodeUnsupported,
-		"The machine '%{name}' uses the '%{communicator}' communicator, and vgo only\n"+
-			"supports SSH so far.")
+		"The machine '%{name}' uses the '%{communicator}' communicator, which vgo\n"+
+			"cannot connect with. Only SSH works so far.")
 )
 
 // SSHInfo says how to reach a machine: what the provider says, with the settings
