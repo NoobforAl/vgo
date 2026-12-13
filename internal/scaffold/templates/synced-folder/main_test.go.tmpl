@@ -1,0 +1,66 @@
+package main
+
+import (
+	"context"
+	"io"
+	"slices"
+	"testing"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// The tests need no vgo and no machine: sdk.Machine is an interface, so a test
+// brings its own. A method that the fake does not write panics.
+type fakeMachine struct {
+	sdk.Machine
+	did []string
+}
+
+func (m *fakeMachine) Execute(_ context.Context, c sdk.GuestCommand) (int, error) {
+	m.did = append(m.did, "run "+c.Line)
+	if c.Line == "mktemp -d" {
+		_, err := io.WriteString(c.Stdout, "/tmp/staging\n")
+		return 0, err
+	}
+	return 0, nil
+}
+
+func (m *fakeMachine) Upload(_ context.Context, from, to string) error {
+	m.did = append(m.did, "copy "+from+" "+to)
+	return nil
+}
+
+func (m *fakeMachine) Output(string) {}
+
+func TestEnable(t *testing.T) {
+	m := &fakeMachine{}
+	err := folder{}.Enable(context.Background(), m, []sdk.Folder{{
+		ID: "site", HostPath: "/home/me/site", GuestPath: "/srv/site",
+		Options: sdk.Values{"owner": "www-data"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"run mktemp -d",
+		"copy /home/me/site/. /tmp/staging",
+		"run chmod 755 '/tmp/staging' && sudo chown -R -- 'www-data' '/tmp/staging'" +
+			" && sudo mkdir -p -- '/srv/site' && sudo cp -R -p -- '/tmp/staging/.' '/srv/site'",
+		"run sudo rm -rf -- '/tmp/staging'",
+	}
+	if !slices.Equal(m.did, want) {
+		t.Errorf("did %q", m.did)
+	}
+}
+
+func TestBadOptions(t *testing.T) {
+	for _, bad := range []sdk.Values{
+		{"owner": true},     // not the name of a user
+		{"color": "yellow"}, // not an option of this folder type
+	} {
+		err := folder{}.Enable(context.Background(), &fakeMachine{}, []sdk.Folder{{Options: bad}})
+		if err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+}

@@ -1,0 +1,54 @@
+# <%.Name%>
+
+A plugin for [vgo](https://github.com/NoobforAl/vgo) of type `<%.Kind%>`.
+
+## Build, test, install
+
+```
+go mod tidy
+go test ./...
+vgo plugin install .
+```
+
+`go mod tidy` is needed once.
+<%if .LocalSDK%>This project builds against a local copy of vgo: see the `replace` line in
+`go.mod`. Remove that line, and the `require` line, to use the released module.
+<%end%>
+After you change the code, run `vgo plugin install .` again. It replaces the
+installed version.
+
+## Use
+<%if eq .Kind "command"%>
+In a project directory, with the machines running:
+
+```
+vgo <%.Name%>
+vgo <%.Name%> --greeting hi
+```
+<%end%><%if eq .Kind "provisioner"%>
+In the `Vagrantfile`:
+
+```ruby
+config.vm.provision "<%.Name%>", message: "good morning"
+```
+
+Then run `vgo up` or `vgo provision`.
+<%end%><%if eq .Kind "synced-folder"%>
+In the `Vagrantfile`:
+
+```ruby
+config.vm.synced_folder "site", "/srv/site", type: "<%.Name%>", "<%.Name%>__owner": "vagrant"
+```
+
+Then run `vgo up` or `vgo reload`.
+<%end%>
+## Remove
+
+```
+vgo plugin uninstall <%.Name%>
+```
+
+## Security
+
+A plugin is a program that runs on your computer with your rights. Only install
+a plugin if you trust its source.

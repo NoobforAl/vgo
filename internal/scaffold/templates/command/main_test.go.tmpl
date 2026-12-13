@@ -1,0 +1,49 @@
+package main
+
+import (
+	"context"
+	"io"
+	"slices"
+	"testing"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// The tests need no vgo and no machine: sdk.Env and sdk.Machine are interfaces,
+// so a test brings its own. A method that a fake does not write panics.
+
+type fakeEnv struct {
+	sdk.Env
+	machines []sdk.Machine
+}
+
+func (e fakeEnv) Machines(context.Context) ([]sdk.Machine, error) { return e.machines, nil }
+
+type fakeMachine struct {
+	sdk.Machine
+	said *[]string
+}
+
+func (m fakeMachine) Execute(_ context.Context, c sdk.GuestCommand) (int, error) {
+	_, err := io.WriteString(c.Stdout, "web\n")
+	return 0, err
+}
+
+func (m fakeMachine) Output(msg string) { *m.said = append(*m.said, msg) }
+
+func TestCommand(t *testing.T) {
+	var said []string
+	env := fakeEnv{machines: []sdk.Machine{fakeMachine{said: &said}}}
+
+	status, err := command{}.Run(context.Background(), env, []string{"--greeting", "hi"})
+	if err != nil || status != 0 {
+		t.Fatalf("status %d, error %v", status, err)
+	}
+	if !slices.Equal(said, []string{"hi from web"}) {
+		t.Errorf("said %q", said)
+	}
+
+	if _, err := (command{}).Run(context.Background(), env, []string{"--unknown"}); err == nil {
+		t.Error("an unknown option was accepted")
+	}
+}

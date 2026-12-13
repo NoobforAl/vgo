@@ -11,7 +11,7 @@ func (a *App) builtins() []Command {
 	return []Command{
 		{Name: "autocomplete", Primary: true, Phase: 12, Synopsis: "manages autocomplete installation on host"},
 		{Name: "box", Primary: true, Phase: 4, Synopsis: "manages boxes: installation, removal, etc."},
-		{Name: "cap", Phase: 10, Synopsis: "checks and executes capability"},
+		{Name: "cap", Unsupported: "vgo has no list of named capabilities to run.", Synopsis: "checks and executes capability"},
 		{Name: "cloud", Primary: true, Unsupported: cloud, Synopsis: "manages everything related to Vagrant Cloud"},
 		{Name: "destroy", Primary: true, Phase: 5, Synopsis: "stops and deletes all traces of the vgo machine"},
 		{Name: "docker-exec", Phase: 8, Synopsis: "attach to an already-running docker container"},

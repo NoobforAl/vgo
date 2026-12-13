@@ -14,7 +14,7 @@ func (d Doctor) checkProjectConfig() Result {
 	const fix = "run \"vgo validate\" to see the details"
 	r := Result{ID: "project-config"}
 
-	loaded, err := load.Load(d.Platform)
+	loaded, err := load.Load(d.Platform, d.PluginTypes)
 	if errors.Is(err, load.ErrNoEnvironment) {
 		r.Status, r.Message = Skip, "no Vagrantfile here or in any directory above"
 		return r

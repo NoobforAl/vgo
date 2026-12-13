@@ -12,6 +12,9 @@ var (
 		"The provisioner %{provisioner}: %{what} is not supported yet. %{reason}")
 	ErrInvalid = apperr.New("provisioner_invalid",
 		"The provisioner %{provisioner} cannot run: %{reason}")
+	// ErrPlugin: the plugin of a provisioner failed, in its own words.
+	ErrPlugin = apperr.New("provisioner_plugin_failed",
+		"The plugin of the provisioner %{provisioner}, of the type \"%{type}\", %{what}:\n\n%{reason}")
 	ErrGuest = apperr.New(apperr.CodeUnsupported,
 		"The guest '%{guest}' of the machine does not support %{what} yet.")
 	ErrScript = apperr.New("shell_script_unavailable",

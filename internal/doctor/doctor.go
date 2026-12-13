@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/process"
 )
@@ -46,6 +47,8 @@ type Doctor struct {
 	Timeout time.Duration
 	// Root is where /proc and /dev are looked for. Empty means "/".
 	Root string
+	// PluginTypes are what the installed plugins add to a Vagrantfile.
+	PluginTypes config.PluginTypes
 }
 
 // availability says whether a provider can be used.

@@ -138,7 +138,7 @@ func boxes(ctx context.Context, inv *cli.Invocation, names []string) ([]checks.F
 // loadProject loads the configuration and registers its secrets, also when it
 // fails.
 func loadProject(inv *cli.Invocation) (*load.Result, error) {
-	loaded, err := load.Load(inv.Platform)
+	loaded, err := load.Load(inv.Platform, inv.PluginTypes)
 	if loaded != nil {
 		for _, value := range loaded.Sensitive {
 			inv.Scrubber.Add(value)

@@ -1,5 +1,5 @@
 // Package syncedfolder shares directories of the host with a machine, with
-// VirtualBox shared folders or with rsync.
+// VirtualBox shared folders, with rsync or with the types plugins provide.
 //
 // Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
 // SPDX-License-Identifier: MIT
@@ -21,6 +21,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/platform"
+	"github.com/NoobforAl/vgo/internal/pluginhost"
 	"github.com/NoobforAl/vgo/internal/process"
 )
 
@@ -37,17 +38,23 @@ const virtualboxProvider = "virtualbox"
 type Options struct {
 	Platform platform.Platform
 	Runner   process.Runner
+	// Plugins has the synced folder types of the installed plugins. Nil means
+	// none. Such a type is used only when a folder names it.
+	Plugins pluginhost.Folders
 }
 
 type manager struct {
 	Options
 	rsync *Rsync
+	// builtInOnly passes over the folders of plugin types, for those who only
+	// look for the folders of one type of vgo's own.
+	builtInOnly bool
 }
 
 var _ core.Folders = (*manager)(nil)
 
 // New returns the synced folders of the types "virtualbox", which is the default
-// with that provider, and "rsync".
+// with that provider, "rsync" and those of o.Plugins.
 func New(o Options) core.Folders {
 	return &manager{Options: o, rsync: NewRsync(o)}
 }
@@ -68,13 +75,13 @@ func label(f *config.SyncedFolder) string {
 
 // resolve chooses the type of every enabled folder and refuses what vgo cannot
 // carry out. It changes nothing.
-func (o Options) resolve(m core.MachineContext) ([]folder, error) {
+func (s *manager) resolve(m core.MachineContext) ([]folder, error) {
 	var out []folder
 	for _, configured := range m.Config().VM.SyncedFolders {
-		if configured.Disabled.V {
+		if configured.Disabled.V || configured.Plugin && s.builtInOnly {
 			continue
 		}
-		kind, err := o.kind(m, configured)
+		kind, err := s.kind(m, configured)
 		if err != nil {
 			return nil, err
 		}
@@ -82,7 +89,7 @@ func (o Options) resolve(m core.MachineContext) ([]folder, error) {
 		if f.set.Disabled.V {
 			continue
 		}
-		if f.host, err = o.hostPath(m.ProjectDir(), &f.set); err != nil {
+		if f.host, err = s.hostPath(m.ProjectDir(), &f.set); err != nil {
 			return nil, err
 		}
 		if err := checkSettings(f); err != nil {
@@ -106,6 +113,13 @@ func (o Options) kind(m core.MachineContext, f *config.SyncedFolder) (string, er
 			With("reason", "vgo has the types \"virtualbox\" and \"rsync\".")
 	}
 	if kind := f.Type.V; kind != "" {
+		if f.Plugin {
+			if !slices.Contains(o.pluginTypes(), kind) {
+				return "", ErrUnsupported.With("folder", label(f)).With("what", fmt.Sprintf("the type %q", kind)).
+					With("reason", "No installed plugin provides it.")
+			}
+			return kind, nil
+		}
 		switch {
 		case kind == TypeVirtualBox && vboxsf:
 		case kind == TypeVirtualBox:
@@ -128,7 +142,8 @@ func (o Options) kind(m core.MachineContext, f *config.SyncedFolder) (string, er
 		switch kind = strings.TrimPrefix(kind, ":"); {
 		case kind == TypeVirtualBox && vboxsf, kind == TypeRsync && rsyncErr == nil:
 			return kind, nil
-		case kind != TypeVirtualBox && kind != TypeRsync:
+		// A plugin type is never chosen by default.
+		case kind != TypeVirtualBox && kind != TypeRsync && !slices.Contains(o.pluginTypes(), kind):
 			other = kind
 		}
 	}
@@ -194,6 +209,9 @@ func checkSettings(f folder) error {
 		if strings.HasPrefix(value, "-") || strings.Contains(value, ":") {
 			return invalid("an owner or group must not start with \"-\" or hold \":\"")
 		}
+	}
+	if s.Plugin {
+		return checkPlugin(f)
 	}
 	switch f.kind {
 	case TypeVirtualBox:
@@ -274,7 +292,9 @@ func (s *manager) ready(m core.MachineContext, create bool) ([]folder, error) {
 		return nil, err
 	}
 	for i, f := range folders {
-		if create && f.set.Create.V {
+		// A plugin is given a folder that is there, also when the machine was
+		// not prepared.
+		if (create || f.set.Plugin) && f.set.Create.V {
 			// The guest gets the whole directory, so others on the host keep
 			// only what the umask gives them.
 			if err := os.MkdirAll(f.host, 0o755); err != nil { // #nosec G301 -- a project directory, not a secret
@@ -326,7 +346,8 @@ func (s *manager) Prepare(ctx context.Context, m core.MachineContext, host core.
 	return remember(m, synced)
 }
 
-// Enable mounts the shared folders and copies the rsync ones.
+// Enable mounts the shared folders, copies the rsync ones and then has the
+// plugins set up theirs.
 func (s *manager) Enable(ctx context.Context, t core.FolderTarget) error {
 	folders, err := s.ready(t.Machine, false)
 	if err != nil {
@@ -346,7 +367,7 @@ func (s *manager) Enable(ctx context.Context, t core.FolderTarget) error {
 			return err
 		}
 	}
-	return nil
+	return s.enablePlugins(ctx, t, folders)
 }
 
 func (s *manager) mount(ctx context.Context, t core.FolderTarget, folders []folder) error {

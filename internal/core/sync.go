@@ -72,7 +72,8 @@ type ProvisionTarget struct {
 // Provisioning runs the provisioners of a machine.
 type Provisioning interface {
 	// Check reports what cannot be done, before anything is created or changed.
-	Check(m MachineContext, req ProvisionRequest) error
+	// It may start the programs of plugins, which ctx ends.
+	Check(ctx context.Context, m MachineContext, req ProvisionRequest) error
 	// Run remembers, in the machine's data, that a new machine was provisioned.
 	Run(ctx context.Context, t ProvisionTarget, req ProvisionRequest) error
 }

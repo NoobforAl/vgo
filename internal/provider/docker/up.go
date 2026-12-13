@@ -53,7 +53,7 @@ func (p *provider) prepareUp(title string, reload bool) action.Step {
 		if err != nil {
 			return err
 		}
-		if s.spec, err = p.check(request(r)); err != nil {
+		if s.spec, err = p.check(ctx, request(r)); err != nil {
 			return err
 		}
 		info, err := p.owned(ctx)
@@ -100,7 +100,7 @@ func (p *provider) provisions(req core.ProvisionRequest) bool {
 }
 
 // check reads the configuration and reports what the provider cannot do.
-func (p *provider) check(req core.ProvisionRequest) (*spec, error) {
+func (p *provider) check(ctx context.Context, req core.ProvisionRequest) (*spec, error) {
 	vm := &p.m.Config().VM
 	if vm.Docker.Image.V == "" && vm.Docker.BuildDir.State != config.Set {
 		return nil, ErrNoImage.With("name", p.m.Name())
@@ -113,7 +113,7 @@ func (p *provider) check(req core.ProvisionRequest) (*spec, error) {
 		return nil, err
 	}
 	if p.usesSSH() && len(vm.Provisioners) > 0 {
-		if err := p.Provisioning.Check(p.m, req); err != nil {
+		if err := p.Provisioning.Check(ctx, p.m, req); err != nil {
 			return nil, fmt.Errorf("check the provisioners: %w", err)
 		}
 	}

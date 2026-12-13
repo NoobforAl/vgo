@@ -18,6 +18,7 @@ import (
 
 	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/box"
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/platform"
@@ -286,7 +287,7 @@ func (h *harness) now() time.Time {
 func (h *harness) machine() *core.Machine {
 	h.t.Helper()
 	p := h.platform()
-	loaded, err := load.Load(p)
+	loaded, err := load.Load(p, config.PluginTypes{})
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -429,7 +430,7 @@ type fakeProvisioning struct {
 	requests         []core.ProvisionRequest
 }
 
-func (f *fakeProvisioning) Check(core.MachineContext, core.ProvisionRequest) error {
+func (f *fakeProvisioning) Check(context.Context, core.MachineContext, core.ProvisionRequest) error {
 	f.h.vbox.note("provision check")
 	return f.checkErr
 }

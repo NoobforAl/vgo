@@ -83,7 +83,7 @@ func bringUp(ctx context.Context, inv *cli.Invocation, registry core.Registry, n
 	if err = sel.Validate(inv.UI); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	if err = project.CheckProvisionWith(machines, o.provision.Only); err != nil {
+	if err = project.CheckProvisionWith(machines, o.provision.Only, inv.PluginTypes.Provisioners); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	for _, m := range machines {

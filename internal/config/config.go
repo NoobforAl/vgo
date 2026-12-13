@@ -41,6 +41,8 @@ type Options struct {
 	// there or has none. The caller follows File.Includes, for this and for
 	// every Layer. A nil BoxLayer means no box layer.
 	BoxLayer func(box, version, architecture, provider string) (*source.File, error)
+	// PluginTypes are what the installed plugins add to the accepted types.
+	PluginTypes PluginTypes
 }
 
 // Environment is a resolved project.
@@ -57,6 +59,7 @@ type Environment struct {
 	provider  string
 	lookupEnv func(string) (string, bool)
 	sensitive []string
+	plugins   PluginTypes
 }
 
 // Machine is one machine of the environment.
@@ -87,8 +90,8 @@ func (e *Environment) Sensitive() []string {
 // environment is returned even then, so that its sensitive values can be
 // scrubbed from the messages; it is not usable for anything else.
 func Resolve(layers []Layer, opts Options) (*Environment, error) {
-	d := &decoder{}
-	env := &Environment{root: opts.Root, provider: opts.Provider, lookupEnv: opts.LookupEnv}
+	d := &decoder{plugins: opts.PluginTypes}
+	env := &Environment{root: opts.Root, provider: opts.Provider, lookupEnv: opts.LookupEnv, plugins: opts.PluginTypes}
 	if env.lookupEnv == nil {
 		env.lookupEnv = func(string) (string, bool) { return "", false }
 	}

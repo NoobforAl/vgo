@@ -33,7 +33,7 @@ func (p *provider) prepareReload() action.Step {
 			if err != nil || s == nil {
 				return err
 			}
-			if err := p.checkConfiguration(s, request(r), upStart{}); err != nil {
+			if err := p.checkConfiguration(ctx, s, request(r), upStart{}); err != nil {
 				return err
 			}
 			title := fmt.Sprintf("Reloading machine '%s'", s.m.Name())
@@ -105,7 +105,7 @@ func (p *provider) prepareResume() action.Step {
 			if err := checkReachable(s.m, req, false); err != nil {
 				return err
 			}
-			if err := p.Provisioning.Check(s.m, req); err != nil {
+			if err := p.Provisioning.Check(ctx, s.m, req); err != nil {
 				return err
 			}
 			if at.running {

@@ -1,6 +1,6 @@
 module github.com/NoobforAl/vgo/tools/go
 
-go 1.26.0
+go 1.27
 
 tool (
 	github.com/kisielk/errcheck

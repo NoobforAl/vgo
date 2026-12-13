@@ -3,7 +3,7 @@ description of what they do.
 
 autocomplete    manages autocomplete installation on host (not yet)
 box             manages boxes: installation, removal, etc. (not yet)
-cap             checks and executes capability (not yet)
+cap             checks and executes capability (not supported)
 cloud           manages everything related to Vagrant Cloud (not supported)
 destroy         stops and deletes all traces of the vgo machine (not yet)
 docker-exec     attach to an already-running docker container (not yet)

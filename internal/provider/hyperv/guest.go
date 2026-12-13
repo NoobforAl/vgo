@@ -190,7 +190,7 @@ func (p *provider) prepareProvision() action.Step {
 			req.Mode = core.ProvisionForced
 			core.ProvisionKey.Set(r, req)
 		}
-		if err := p.Provisioning.Check(s.m, req); err != nil {
+		if err := p.Provisioning.Check(ctx, s.m, req); err != nil {
 			return err
 		}
 		return next(ctx)

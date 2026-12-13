@@ -712,8 +712,8 @@ func TestRunCommand(t *testing.T) {
 
 	var out, errOut bytes.Buffer
 	req := &core.ContainerRun{
-		ContainerCommand: core.ContainerCommand{Command: []string{"echo", "hi"}},
-		Streams:          core.Streams{Stdout: &out, Stderr: &errOut}, Remove: true,
+		Command: []string{"echo", "hi"},
+		Streams: core.Streams{Stdout: &out, Stderr: &errOut}, Remove: true,
 	}
 	m := h.must("run_command", runCommand(req))
 	if req.ExitCode != 4 || out.String() != "ran: echo hi\n" || errOut.String() != "to stderr\n" {
@@ -736,7 +736,7 @@ func TestRunCommand(t *testing.T) {
 		t.Errorf("run container = %q %+v %+v", run.name, run.config, run.host)
 	}
 
-	req = &core.ContainerRun{ContainerCommand: core.ContainerCommand{Detach: true}}
+	req = &core.ContainerRun{Detach: true}
 	h.must("run_command", runCommand(req))
 	if all = h.engine.all(); len(all) != 3 || !all[2].running {
 		t.Error("the detached container does not run")

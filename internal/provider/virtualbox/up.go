@@ -144,7 +144,7 @@ func (p *provider) prepareUp() action.Step {
 				return ErrInaccessible
 			}
 
-			if err = p.checkConfiguration(s, request(r), at); err != nil {
+			if err = p.checkConfiguration(ctx, s, request(r), at); err != nil {
 				return err
 			}
 
@@ -178,7 +178,7 @@ func (p *provider) showProgress(ctx context.Context, s *session, title string, p
 // checkConfiguration refuses what cannot be carried out, for what is going to be
 // done with the machine. "reload" and "snapshot restore" ask before they turn a
 // running machine off, as one that is going to boot.
-func (p *provider) checkConfiguration(s *session, req core.ProvisionRequest, at upStart) error {
+func (p *provider) checkConfiguration(ctx context.Context, s *session, req core.ProvisionRequest, at upStart) error {
 	cfg := s.m.Config()
 	if err := p.checkSupported(cfg, s.d.Version()); err != nil {
 		return err
@@ -192,7 +192,7 @@ func (p *provider) checkConfiguration(s *session, req core.ProvisionRequest, at 
 	if err := checkReachable(s.m, req, boots); err != nil {
 		return err
 	}
-	if err := p.Provisioning.Check(s.m, req); err != nil {
+	if err := p.Provisioning.Check(ctx, s.m, req); err != nil {
 		return err
 	}
 	if !boots {

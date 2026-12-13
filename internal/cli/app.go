@@ -40,6 +40,25 @@ func NewApp(extra ...Command) *App {
 	return a
 }
 
+// Add adds a command unless its name or one of its aliases is taken by a command
+// or an alias, and reports whether it did. It is how commands of plugins come in:
+// they must never replace a built-in one.
+func (a *App) Add(c Command) bool {
+	for _, name := range append([]string{c.Name}, c.Aliases...) {
+		if _, taken := a.lookup(name); taken {
+			return false
+		}
+	}
+	a.commands[c.Name] = c
+	return true
+}
+
+// IsBuiltin reports whether name is a command of vgo or an alias of one.
+func IsBuiltin(name string) bool {
+	_, ok := NewApp().lookup(name)
+	return ok
+}
+
 // Run runs the command line that ParseGlobal returned and gives the exit status.
 // base supplies everything in the Invocation except Args; base.UI is required.
 func (a *App) Run(ctx context.Context, g Globals, args []string, base Invocation) int {

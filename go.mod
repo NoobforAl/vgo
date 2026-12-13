@@ -1,22 +1,19 @@
 module github.com/NoobforAl/vgo
 
-go 1.26.0
-
-require (
-	github.com/gofrs/flock v0.13.2
-	github.com/spf13/pflag v1.1.0
-	golang.org/x/sys v0.51.0
-)
+go 1.27
 
 require (
 	github.com/awnumar/memcall v0.4.0
 	github.com/awnumar/memguard v0.23.0
 	github.com/containerd/errdefs v1.0.0
+	github.com/gofrs/flock v0.13.2
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.4
+	github.com/spf13/pflag v1.1.0
 	github.com/zclconf/go-cty v1.20.0
 	golang.org/x/crypto v0.61.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 )
 

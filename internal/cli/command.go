@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/NoobforAl/vgo/internal/apperr"
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/process"
 	"github.com/NoobforAl/vgo/internal/secrets"
@@ -63,6 +64,9 @@ type Invocation struct {
 	// StopSafely is called before a command that StopsSafely runs. Nil when
 	// nothing handles signals.
 	StopSafely func()
+	// PluginTypes are the provisioner and synced folder types of the installed
+	// plugins, which a project may name.
+	PluginTypes config.PluginTypes
 
 	expanded []string // aliases expanded to reach this command
 }

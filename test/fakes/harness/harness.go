@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/NoobforAl/vgo/internal/cli"
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/plugin"
 	"github.com/NoobforAl/vgo/internal/process"
@@ -60,6 +61,8 @@ type Harness struct {
 	NoTTY bool
 	// Interrupt is passed on to the commands.
 	Interrupt chan struct{}
+	// PluginTypes is passed on to the commands, as if plugins were installed.
+	PluginTypes config.PluginTypes
 
 	// UI and Stdout hold what the last Run said.
 	UI       *uitest.Recorder
@@ -141,7 +144,7 @@ func (h *Harness) Run(cmd cli.Command, args ...string) (int, error) {
 	}
 	code, err := cmd.Run(context.Background(), &cli.Invocation{
 		Args: args, UI: said, Progress: ui.Discard, Scrubber: h.Scrubber, Platform: h.Platform(),
-		Runner: h.Runner, Interrupt: h.Interrupt,
+		Runner: h.Runner, Interrupt: h.Interrupt, PluginTypes: h.PluginTypes,
 		Stdin: strings.NewReader(""), Stdout: h.Stdout, Stderr: io.Discard,
 	})
 	if err != nil && code == 0 {

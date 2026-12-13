@@ -198,6 +198,45 @@ func TestExtraCommands(t *testing.T) {
 	}
 }
 
+func TestAddNeverReplaces(t *testing.T) {
+	ran := ""
+	command := func(name string, aliases ...string) Command {
+		return Command{Name: name, Aliases: aliases, Run: func(context.Context, *Invocation) (int, error) {
+			ran = name
+			return 0, nil
+		}}
+	}
+	app := NewApp()
+	before := len(app.names())
+	// A built-in name, a built-in alias, and an alias that takes one of the two.
+	for _, c := range []Command{
+		command("up"), command("version"), command("plugins"),
+		command("mine", "status"), command("other", "plugins"),
+	} {
+		if app.Add(c) {
+			t.Errorf("%q with aliases %q was added", c.Name, c.Aliases)
+		}
+	}
+	if !app.Add(command("hello", "hi")) {
+		t.Fatal("a new command was not added")
+	}
+	if app.Add(command("hello")) || app.Add(command("hi")) {
+		t.Error("an added command or its alias was replaced")
+	}
+	if len(app.names()) != before+1 {
+		t.Errorf("commands = %q, want one added", app.names())
+	}
+	inv, _ := testInvocation(t)
+	if status := run(context.Background(), t, app, inv, "hi"); status != 0 || ran != "hello" {
+		t.Errorf("status %d, ran %q", status, ran)
+	}
+	for name, want := range map[string]bool{"up": true, "plugins": true, "hello": false, "": false} {
+		if IsBuiltin(name) != want {
+			t.Errorf("IsBuiltin(%q) = %v", name, !want)
+		}
+	}
+}
+
 func TestExitCodes(t *testing.T) {
 	custom := apperr.New("custom", "custom failure")
 	custom.Exit = 7

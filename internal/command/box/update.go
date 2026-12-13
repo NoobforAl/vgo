@@ -258,7 +258,7 @@ func distinct(boxes []store.Box, field func(store.Box) string) []string {
 // machine that exists has its own provider and the box it was made from; the
 // others have the provider asked for, or the default one.
 func (s *session) projectBoxes(names []string, provider string, tls download.TLS) ([]wantedBox, error) {
-	loaded, err := load.Load(s.inv.Platform)
+	loaded, err := load.Load(s.inv.Platform, s.inv.PluginTypes)
 	if loaded != nil {
 		for _, value := range loaded.Sensitive {
 			s.inv.Scrubber.Add(value)

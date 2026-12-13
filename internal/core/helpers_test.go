@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/platform"
@@ -106,7 +107,7 @@ func (f *fixture) platform() platform.Platform {
 func (f *fixture) open() *core.Environment {
 	f.t.Helper()
 	p := f.platform()
-	loaded, err := load.Load(p)
+	loaded, err := load.Load(p, config.PluginTypes{})
 	if err != nil {
 		f.t.Fatal(err)
 	}

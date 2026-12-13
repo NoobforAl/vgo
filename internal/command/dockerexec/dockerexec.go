@@ -82,9 +82,7 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry, t Ter
 		inv.UI.Warn(noPrefix)
 	}
 	req := request{
-		ContainerCommand: core.ContainerCommand{
-			Command: line, User: *user, Interactive: *interactive, TTY: *tty, Detach: detach.Value,
-		},
+		Command: line, User: *user, Interactive: *interactive, TTY: *tty, Detach: detach.Value,
 		prefix: prefix.Value,
 	}
 

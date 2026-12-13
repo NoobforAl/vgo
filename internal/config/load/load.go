@@ -89,8 +89,9 @@ func (r *Result) Resolve(provider string) (*config.Environment, error) {
 // ErrNoEnvironment when there is no project file, and ErrInvalidConfig, wrapping
 // source.Diagnostics, when a file cannot be used. With ErrInvalidConfig the
 // result may be non-nil, holding only Sensitive: scrub those before showing the
-// error.
-func Load(p platform.Platform) (*Result, error) {
+// error. plugins are the types of the installed plugins, which the files may
+// name; the zero value accepts none.
+func Load(p platform.Platform, plugins config.PluginTypes) (*Result, error) {
 	cwd, err := workingDirectory(p)
 	if err != nil {
 		return nil, err
@@ -128,7 +129,9 @@ func Load(p platform.Platform) (*Result, error) {
 		return nil, err
 	}
 	res.Warnings = append(res.Warnings, warnings...)
-	res.options = config.Options{LookupEnv: p.LookupEnv, Root: root, VagrantVersion: CompatVersion, BoxLayer: boxes}
+	res.options = config.Options{
+		LookupEnv: p.LookupEnv, Root: root, VagrantVersion: CompatVersion, BoxLayer: boxes, PluginTypes: plugins,
+	}
 	env, err := res.Resolve(provider)
 	if env != nil {
 		res.Sensitive = env.Sensitive()

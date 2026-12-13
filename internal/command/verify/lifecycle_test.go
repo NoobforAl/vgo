@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/NoobforAl/vgo/internal/action"
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/plugin"
@@ -26,7 +27,7 @@ func TestWhatTheCoreWritesVerifies(t *testing.T) {
 	// A new environment for every action, as every run of vgo has.
 	machine := func() *core.Machine {
 		t.Helper()
-		loaded, err := load.Load(f.p)
+		loaded, err := load.Load(f.p, config.PluginTypes{})
 		f.must(err)
 		home, err := state.NewHome(f.p)
 		f.must(err)

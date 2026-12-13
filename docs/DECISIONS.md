@@ -6,7 +6,8 @@ architecture and started Phase 1. Open questions are listed at the end.
 ## ADR-001: Module path and Go version (Accepted)
 
 Context: the spec leaves `<ORG>` open.
-Decision: `github.com/NoobforAl/vgo`, `go 1.26`.
+Decision: `github.com/NoobforAl/vgo`, `go 1.27` (raised from 1.26 on
+2026-12-13, at your request). `go.mod` names no patch release.
 Alternatives: a local-only module name.
 Consequences: renaming later touches every import.
 
@@ -544,6 +545,40 @@ Hyper-V, where vgo differs from Vagrant:
   script text.
 - Limit: a `.vmcx` that names a network share may make Windows contact it while
   it is read, before vgo can strip it. Vagrant has the same exposure.
+
+## ADR-037 Plugins: own protocol, three kinds (Accepted)
+
+Context: ADR-008 and ADR-018 ask for plugins as separate processes. ADR-018
+proposed `hashicorp/go-plugin`, to be checked again for its size.
+
+Decision:
+
+- No new dependency. vgo talks to a plugin in JSON, one message per line, over
+  the plugin's standard input and output, in both directions. `go-plugin` would
+  bring gRPC, protobuf and generated code into vgo and into every plugin.
+- `pkg/sdk` is the only public package. `sdk.Serve` is the whole `main` of a
+  plugin. Standard output of the plugin is moved to standard error, so that a
+  stray `fmt.Println` cannot break the protocol.
+- The plugin describes itself. `plugin install` asks it and writes
+  `vgo-plugin.json` into the vgo home; a plugin project needs no manifest.
+  vgo starts a plugin only when something of it is used.
+- A plugin can add commands, provisioners and synced folder types. It cannot
+  replace anything built in, nor take a type name of Vagrant that vgo does not
+  run yet, such as `ansible` or `nfs`. Provider plugins are not part of this.
+- A plugin synced folder is used only when the folder names its `type`.
+- vgo calls no clean-up of a plugin yet, so the interfaces have no method for it.
+- Plugin provisioners, plugin folder types and `<type>__` options in the
+  Vagrantfile of a box are ignored with a warning: a plugin runs on the host,
+  and the box must not choose what it is told.
+- A plugin is installed only by `vgo plugin install`, never because a project
+  file names it. It runs with the rights of the user, and vgo says so.
+- `vgo cap` is not supported: vgo has no list of named capabilities to run.
+
+Alternatives: `hashicorp/go-plugin` (mature, but large); the Go `plugin` package
+(no Windows).
+
+Consequences: plugins written for vgo do not work in Vagrant and Ruby plugins do
+not work in vgo. The protocol has a version, and vgo refuses another one.
 
 ## Open questions
 

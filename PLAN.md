@@ -50,8 +50,7 @@ Done when: all 37 command names are recognised, each unimplemented one reports
 that and exits 1, and gates pass on Windows with Linux and macOS compiling.
 
 - [x] Code and tests; all gates except `govulncheck` pass (2026-12-12)
-- [ ] `govulncheck`: not run here, `vuln.go.dev` answered `403 Forbidden`
-- [ ] CI workflow: written, never run (nothing is pushed)
+- [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 Left for later phases: `VAGRANT_VAGRANTFILE` is not read and `VAGRANT_CWD` only
 affects `doctor` until configuration loading exists (Phase 2). No real installer
@@ -68,8 +67,7 @@ Done when: the `vm`, `ssh` and `vagrant` keys in `inventory/config.md` load, mer
 and validate, or are rejected as unsupported; nothing is ignored.
 
 - [x] Code and tests; local gates pass except `govulncheck` (2026-12-12)
-- [ ] `govulncheck`: blocked, `vuln.go.dev` answered `403 Forbidden`
-- [ ] CI workflow: never run (nothing is pushed)
+- [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 `validate` moved here from Phase 5. Left for later: a box's own Vagrantfile is
 read once boxes exist (Phase 4); the JSON form of `Vagrantfile.hcl` is not read;
@@ -87,8 +85,7 @@ processes; refusal to write into real Vagrant state; atomic writes.
 Done when: a fake machine goes through its lifecycle with rollback, under `-race`.
 
 - [x] Code and tests; `-race` passes on Linux (2026-12-12)
-- [ ] `govulncheck`: blocked, `vuln.go.dev` answered `403 Forbidden`
-- [ ] CI workflow: never run (nothing is pushed)
+- [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 No command changes a machine yet: the first one is `up` in Phase 5. Left for
 later (ADR-029): two-step Ctrl-C in `cmd/vgo` (Phase 5), targeting a machine by
@@ -116,8 +113,7 @@ reads a loop over a literal list.
 - [x] The Alpine box added from a file and from its URL, a killed download
       continued, `verify box`, `repackage` and `remove` (by hand, Windows)
 - [ ] The progress bar has not been looked at in an interactive terminal
-- [ ] `govulncheck`: blocked, `vuln.go.dev` answered `403 Forbidden`
-- [ ] CI workflow: never run (nothing is pushed)
+- [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 Nothing from the box has been run: no machine can be started yet. Behaviour that
 differs from Vagrant is in ADR-031.
@@ -151,8 +147,7 @@ is an error.
 - [ ] `internal/communicator/ssh` tests do not run on this Windows machine
       (access to the test program is denied, probably by antivirus); they pass
       on Linux
-- [ ] `govulncheck`: blocked, `vuln.go.dev` answered `403 Forbidden`
-- [ ] CI workflow: never run (nothing is pushed)
+- [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 There is no `internal/host` package yet: the only host difference needed, key
 file permissions, is in `internal/keys`. Behaviour that differs from Vagrant is
@@ -182,7 +177,7 @@ provisioner works end to end.
       every guest but Alpine
 - [ ] Host to guest over the private network: not checked, a firewall on this
       machine forbids it (guest to guest works)
-- [ ] `govulncheck`: blocked, `403 Forbidden`; CI workflow: never run
+- [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 ## Phase 7: remaining lifecycle
 
@@ -243,7 +238,14 @@ builds and passes its own test.
 Done when: a project made by `plugin create` builds, installs and runs. Provider
 plugins are added after Phase 8.
 
-- [ ] Not started
+- [x] `pkg/sdk`, vgo's own protocol instead of `go-plugin` (ADR-037), `plugin
+      list|create|install|uninstall`, `internal/scaffold`, `docs/PLUGINS.md`
+- [x] Commands, provisioners and synced folders of plugins; a project of each
+      kind was built, installed and used on a VirtualBox machine (2026-12-13)
+- [x] `cap` is not supported: vgo has no named capabilities (ADR-037)
+- [ ] Provider plugins: not started
+- [ ] Never run for real: plugins with Docker or Hyper-V machines
+- [ ] `plugin create` without `--sdk` works only once this code is pushed
 
 ## Phase 11: libvirt and macOS
 
@@ -260,6 +262,33 @@ Depends on: 7 at minimum.
 Deliverables: fuzzing campaign, shell completion, user documentation,
 `.goreleaser.yaml`, licence files (also of every dependency) in every archive.
 Done when: cross-compiled artefacts pass a smoke test on each target.
+
+- [ ] Not started
+
+## Phase 13: machine size and host check
+
+Requested 2026-12-13. Depends on: 6. It does not need Phase 11 or 12, so it can
+run right after Phase 10.
+Deliverables:
+
+- A default size for a new machine: 1 CPU and 1 GB of memory. `vgo init` offers
+  it (Enter keeps it, or type other values) and writes the choice into the new
+  project file, where it can be seen and changed. Flags set it without a
+  question; without a terminal the default is written.
+- A project or box that asks for more keeps its values. vgo never lowers them
+  by itself. A project with no size keeps the size of its box, as now.
+- Before `up` creates or starts a machine, compare the CPUs and memory needed by
+  all machines of the run with what the computer has (CPU count, free memory).
+  Disk space is already checked (ADR-028).
+- If the computer does not have enough, warn with both numbers and offer:
+  continue anyway; use a smaller size for this run (the project file is not
+  changed); or cancel, which is the default.
+- Without a terminal, stop, unless a flag says to go on.
+- VirtualBox and Hyper-V; Docker only where a container has limits.
+
+Tests: host values faked (enough, too little memory, too few CPUs, several
+machines, no terminal); one real check on this computer.
+Done when: each choice is tested, and a machine that fits gets no question.
 
 - [ ] Not started
 

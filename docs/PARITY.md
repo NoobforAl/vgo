@@ -22,8 +22,8 @@ which is not installed.
 | `(extended) downloads` | Retry, resume, `download` command | `internal/download` | P0 | Implemented | Phase 4 |
 | `(extended) progress` | Progress bar and step counter, can be turned off | `internal/ui` | P1 | Designed | Phases 4 and 5; ADR-025 |
 | `(new) disk space check` | Warn before creating, let the user choose | `internal/box`, `internal/core` | P1 | Partially Implemented | `box add` and `update` in Phase 4; `init` and `up` in Phase 5; ADR-028 |
-| `(new) plugin create` | Scaffold a Go plugin project | `internal/scaffold` | P1 | Designed | Phase 10 |
-| `(new) Go plugin SDK` | Public interfaces and RPC | `pkg/sdk` | P1 | Partially Implemented | Phases 3 and 10 |
+| `(new) plugin create` | Scaffold a Go plugin project | `internal/scaffold` | P1 | Implemented | Phase 10; command, provisioner and synced folder |
+| `(new) Go plugin SDK` | Public interfaces and RPC | `pkg/sdk` | P1 | Partially Implemented | Phase 10; no provider plugins (ADR-037) |
 
 ## Core (`lib/vagrant/`)
 
@@ -36,7 +36,7 @@ which is not installed.
 | `machine_index.rb` | Global machine index | `internal/state` | P1 | Implemented | Phase 3; own format location |
 | `box.rb, box_collection.rb, box_metadata.rb` | Box store and catalog metadata | `internal/box` | P0 | Implemented | Phase 4; differences in ADR-031 |
 | `registry.rb, plugin.rb, plugin/v2/{plugin,components}.rb` | Component registration | `internal/plugin` | P0 | Partially Implemented | Phase 3; ordered |
-| `plugin/manager.rb, plugin/state_file.rb, plugin/v2/manager.rb` | Installed plugin management | `internal/plugin` | P1 | Designed | Phase 10; Go plugins only |
+| `plugin/manager.rb, plugin/state_file.rb, plugin/v2/manager.rb` | Installed plugin management | `internal/pluginstore` | P1 | Implemented | Phase 10; Go plugins only |
 | `bundler.rb, patches/` | Ruby gem resolution and workarounds | - | - | Excluded | Ruby only |
 | `action.rb, action/{builder,runner,primary_runner,warden,hook}.rb` | Middleware pipeline, rollback, hooks | `internal/action` | P0 | Implemented | Phase 3 |
 | `action/builtin/box_*, handle_box*` | Box add, remove, update checks | `internal/box` | P0 | Implemented | Phases 4 and 5; box_update stub dropped |
@@ -102,8 +102,8 @@ which is not installed.
 | `commands/rdp` | Remote desktop | `internal/command/rdp` | P3 | Planned | Phase 9 |
 | `commands/winrm` | Run over WinRM | `internal/command/winrm` | P3 | Planned | Phase 9 |
 | `commands/winrm_config` | WinRM config output | `internal/command/winrmconfig` | P3 | Planned | Phase 9 |
-| `commands/cap` | Run a capability (debug) | `internal/command/cap` | P3 | Planned | Phase 10 |
-| `commands/plugin` | Manage plugins | `internal/command/plugin` | P1 | Designed | Phase 10, after 6; `plugins` alias; Go plugins only, no Ruby gems |
+| `commands/cap` | Run a capability (debug) | - | - | Excluded | No named capabilities to run (ADR-037) |
+| `commands/plugin` | Manage plugins | `internal/command/plugin` | P1 | Partially Implemented | list, create, install, uninstall; no update, repair, expunge or license; Go plugins only |
 | `commands/autocomplete` | Install shell completion | `internal/command/autocomplete` | P3 | Planned | Phase 12 |
 | `commands/cloud` | Hosted service | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |
 | `commands/login` | Alias of cloud auth login | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |

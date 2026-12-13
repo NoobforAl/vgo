@@ -51,7 +51,7 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	if err = sel.Validate(inv.UI); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	if err = project.CheckProvisionWith(sel.Machines, provision.Only()); err != nil {
+	if err = project.CheckProvisionWith(sel.Machines, provision.Only(), inv.PluginTypes.Provisioners); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	var reloaded []*core.Machine

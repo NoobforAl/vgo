@@ -45,7 +45,7 @@ func (f *startFlags) check(inv *cli.Invocation, sel *project.Selection) error {
 	} else if f.provision.Request().Mode == core.ProvisionForced {
 		inv.UI.Warn(notProvisioned)
 	}
-	return project.CheckProvisionWith(sel.Machines, f.provision.Only()) //nolint:wrapcheck // already a message for the user
+	return project.CheckProvisionWith(sel.Machines, f.provision.Only(), inv.PluginTypes.Provisioners) //nolint:wrapcheck // already a message for the user
 }
 
 // require returns errNotFound unless the machine has the snapshot.

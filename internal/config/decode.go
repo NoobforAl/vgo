@@ -27,6 +27,7 @@ type decoder struct {
 	sensitive []string
 	anonymous int  // counts networks without an ID
 	fromBox   bool // the file in hand is the Vagrantfile of a box
+	plugins   PluginTypes
 }
 
 func (d *decoder) errorf(pos source.Pos, format string, args ...any) {

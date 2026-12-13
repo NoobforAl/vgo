@@ -30,7 +30,7 @@ flowchart TD
   comm["communicator/*"] --> reg
   guest["guest/*, host/*"] --> reg
   extra["provisioner/*, syncedfolder/*, push/*"] --> reg
-  ext["pkg/sdk + external plugins"] -. "RPC (phase 10)" .-> reg
+  ext["plugins (pkg/sdk)"] -. "JSON over stdin/stdout" .-> host["internal/pluginhost"]
 ```
 
 Dependencies point from the outside in. `core` knows providers, communicators,
@@ -84,7 +84,10 @@ A package is created only when the phase that needs it starts.
 | `internal/install` | Install VirtualBox, Docker, Hyper-V on request | 1 |
 | `internal/download` | Resumable, retrying downloads | 4 |
 | `internal/verify` | Check project, state, boxes and files | 3, 4 |
-| `pkg/sdk`, `proto` | The only public API: external plugins | 3 (interfaces), 10 (RPC) |
+| `pkg/sdk` | The only public API: external plugins | 3 (interfaces), 10 (protocol) |
+| `internal/pluginproto` | Messages between vgo and a plugin | 10 |
+| `internal/pluginhost` | Start a plugin and talk to it | 10 |
+| `internal/pluginstore` | Installed plugins in the vgo home | 10 |
 | `internal/scaffold` | `plugin create` project templates | 10 |
 | `internal/provider/libvirt`, macOS virtualisation | Designed from scratch; nothing to port | 11 |
 
@@ -356,20 +359,21 @@ output goes through one writer behind a mutex, prefixed per machine.
 Built-ins register through an explicit, ordered `Register(registrar)` call. No
 `init()` side effects, because order affects detection, listing and hooks.
 
-External plugins are separate processes speaking a versioned RPC protocol
-(`hashicorp/go-plugin`, proposed), exposed through `pkg/sdk`. A crash or hang in a
-plugin must not corrupt state. Ruby gem plugins cannot be supported; a config
-that requires one is an error. vgo plugins do not work in Vagrant.
+External plugins are separate processes (ADR-037). vgo talks to one in JSON, one
+message per line, over the plugin's standard input and output; either side may
+call the other. There is no third-party RPC library. The protocol has a version,
+and vgo refuses another one. What a plugin prints goes to its standard error,
+which vgo shows to the user. A crash or hang in a plugin must not corrupt state.
+Ruby gem plugins cannot be supported, and vgo plugins do not work in Vagrant.
+
+`pkg/sdk` is the only public package:
 
 ```go
-package sdk
-
 type Plugin struct {
     Name, Version string
     Commands      []Command
     Provisioners  []ProvisionerFactory
     SyncedFolders []SyncedFolderFactory
-    Providers     []ProviderFactory // after phase 8 proves the interface
 }
 
 type Command interface {
@@ -378,27 +382,39 @@ type Command interface {
 }
 
 type Provisioner interface {
-    Configure(ctx context.Context, cfg Values) error
+    Configure(ctx context.Context, settings Values) error
     Provision(ctx context.Context, m Machine) error // m runs guest commands
-    Cleanup(ctx context.Context, m Machine) error
+}
+
+type SyncedFolder interface {
+    Usable(ctx context.Context, m Machine) error
+    Enable(ctx context.Context, m Machine, folders []Folder) error
 }
 
 func Serve(p Plugin) // the whole main() of a plugin
 ```
 
-Each plugin has a manifest, `vgo-plugin.json`: name, version, protocol version,
-what it provides, and the binary. The host negotiates the protocol version before
-use.
+Providers are not part of it, and vgo calls no clean-up of a plugin.
+
+The plugin describes itself, so a project needs no manifest. `plugin install`
+runs it once, asks, and writes the answer to
+`<vgo home>/plugins/<name>/vgo-plugin.json` next to the program. vgo reads these
+records without starting anything, and starts a plugin only when a command, a
+provisioner or a synced folder type of it is used. A plugin cannot replace
+anything built in, and no two installed plugins provide the same thing.
+
+An install is made in a temporary directory inside `plugins` and moved into place
+in one step under a lock, so a failed install leaves the old plugin as it was.
 
 | Command (`plugins` is an alias of `plugin`) | Does |
 |---|---|
-| `plugin list` | Built-in and installed plugins, with versions and state |
-| `plugin create <name> --type command\|provisioner\|synced-folder` | Write a ready-to-build Go project: `go.mod`, `main.go`, a test, manifest, README. Refuses a non-empty directory |
-| `plugin install <dir\|binary>` | Build if it is source, check the manifest, register |
+| `plugin list` | Built-in providers and installed plugins, with versions and what each provides |
+| `plugin create <name> --type command\|provisioner\|synced-folder [--sdk <path>]` | Write a ready-to-build Go project: `go.mod`, `main.go`, a test, README. Refuses a non-empty directory |
+| `plugin install <dir\|program>` | Build if it is source, ask the plugin what it provides, register |
 | `plugin uninstall <name>` | Remove |
 
 A plugin runs with your user's rights. vgo says so on install and never installs
-one because a project file asks for it.
+one because a project file asks for it. How to write one: [PLUGINS.md](PLUGINS.md).
 
 ## 10. Cross-platform
 

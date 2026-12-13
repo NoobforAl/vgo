@@ -1,0 +1,77 @@
+// This vgo plugin adds the provisioner "<%.Name%>":
+//
+//	config.vm.provision "<%.Name%>", message: "good morning"
+//
+// vgo starts this program when a project uses it. Run by hand it does nothing.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// main is only this line: sdk.Serve talks to vgo until vgo is done.
+func main() {
+	sdk.Serve(plugin())
+}
+
+// plugin is everything this program provides.
+func plugin() sdk.Plugin {
+	return sdk.Plugin{
+		Name:    "<%.Name%>",
+		Version: "0.1.0",
+		Provisioners: []sdk.ProvisionerFactory{
+			{Type: "<%.Name%>", New: func() sdk.Provisioner { return &provisioner{} }},
+		},
+	}
+}
+
+// provisioner is one "config.vm.provision" line of a project.
+type provisioner struct {
+	message string
+}
+
+// Configure checks the settings and keeps them. vgo may call it before the
+// machine exists, so it must change nothing.
+//
+// A value is a string, bool, int64, float64, nil, []any or map[string]any.
+func (p *provisioner) Configure(_ context.Context, settings sdk.Values) error {
+	p.message = "hello from <%.Name%>"
+	for key, value := range settings {
+		switch key {
+		case "message":
+			text, ok := value.(string)
+			if !ok {
+				return errors.New("message must be a string")
+			}
+			p.message = text
+		default:
+			return fmt.Errorf("unknown setting %q", key)
+		}
+	}
+	return nil
+}
+
+// Provision sets up the machine, which is running.
+func (p *provisioner) Provision(ctx context.Context, m sdk.Machine) error {
+	var out strings.Builder
+	status, err := m.Execute(ctx, sdk.GuestCommand{Line: "echo " + quote(p.message), Stdout: &out})
+	if err != nil {
+		return err
+	}
+	if status != 0 {
+		return fmt.Errorf("echo ended with status %d", status)
+	}
+	m.Output(strings.TrimSpace(out.String()))
+	return nil
+}
+
+// quote makes text one word of a shell command. Always quote what comes from a
+// project file before it goes into a command line.
+func quote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}

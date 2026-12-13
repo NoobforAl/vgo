@@ -23,10 +23,15 @@ import (
 	"github.com/NoobforAl/vgo/internal/command/doctor"
 	"github.com/NoobforAl/vgo/internal/command/download"
 	"github.com/NoobforAl/vgo/internal/command/install"
+	plugincmd "github.com/NoobforAl/vgo/internal/command/plugin"
 	"github.com/NoobforAl/vgo/internal/command/validate"
 	"github.com/NoobforAl/vgo/internal/command/verify"
+	"github.com/NoobforAl/vgo/internal/communicator/ssh"
+	"github.com/NoobforAl/vgo/internal/config"
+	"github.com/NoobforAl/vgo/internal/guest"
 	"github.com/NoobforAl/vgo/internal/logging"
 	"github.com/NoobforAl/vgo/internal/platform"
+	"github.com/NoobforAl/vgo/internal/pluginstore"
 	"github.com/NoobforAl/vgo/internal/process"
 	"github.com/NoobforAl/vgo/internal/secrets"
 	"github.com/NoobforAl/vgo/internal/ui"
@@ -113,7 +118,11 @@ func run(argv []string) int {
 		Scrubber: scrubber,
 	})
 
-	providers, wireErr := registry(host, scrubber, progress, console.Warn)
+	// Reading the store starts no plugin: one is started when something of it
+	// is used.
+	plugins := pluginstore.New(pluginstore.Options{Platform: host, Runner: process.Exec{}})
+
+	providers, wireErr := registry(host, scrubber, progress, console.Warn, plugins)
 	if wireErr != nil {
 		fmt.Fprintln(os.Stderr, scrubber.Scrub(wireErr.Error()))
 		return apperr.ExitCode(wireErr)
@@ -123,8 +132,12 @@ func run(argv []string) int {
 
 	commands := append(machineCommands(providers),
 		doctor.Command(), install.Command(), validate.Command(), verify.Command(),
-		download.Command(), box.Command())
+		download.Command(), box.Command(), plugincmd.Command(providers, plugins))
 	app := cli.NewApp(commands...)
+	// "plugin list" shows these to the user; other commands only log them.
+	for _, warning := range plugincmd.Register(app, plugins, providers, ssh.Connect, guest.Detect) {
+		log.Warn(warning)
+	}
 	return app.Run(ctx, globals, args, cli.Invocation{
 		UI:         console,
 		Progress:   progress,
@@ -135,9 +148,12 @@ func run(argv []string) int {
 		Runner:     process.Exec{},
 		Version:    version,
 		Scrubber:   scrubber,
-		Stdin:      os.Stdin,
-		Stdout:     os.Stdout,
-		Stderr:     os.Stderr,
+		PluginTypes: config.PluginTypes{
+			Provisioners: plugins.ProvisionerTypes(), SyncedFolders: plugins.FolderTypes(),
+		},
+		Stdin:  os.Stdin,
+		Stdout: os.Stdout,
+		Stderr: os.Stderr,
 	})
 }
 

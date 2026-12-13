@@ -52,7 +52,7 @@ func Open(inv *cli.Invocation, registry core.Registry) (*Project, error) {
 }
 
 func openAt(inv *cli.Invocation, host platform.Platform, registry core.Registry) (*Project, error) {
-	loaded, err := load.Load(host)
+	loaded, err := load.Load(host, inv.PluginTypes)
 	// Secrets named by a broken file must still not show in its errors.
 	if loaded != nil {
 		for _, value := range loaded.Sensitive {

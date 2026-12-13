@@ -502,7 +502,9 @@ type provisioning struct {
 	requests []core.ProvisionRequest
 }
 
-func (p *provisioning) Check(core.MachineContext, core.ProvisionRequest) error { return nil }
+func (p *provisioning) Check(context.Context, core.MachineContext, core.ProvisionRequest) error {
+	return nil
+}
 
 func (p *provisioning) Run(_ context.Context, _ core.ProvisionTarget, req core.ProvisionRequest) error {
 	p.h.host.note("provision")
@@ -681,7 +683,7 @@ func (h *harness) options() Options {
 func (h *harness) machine() *core.Machine {
 	h.t.Helper()
 	p := h.platform()
-	loaded, err := load.Load(p)
+	loaded, err := load.Load(p, config.PluginTypes{})
 	if err != nil {
 		h.t.Fatal(err)
 	}

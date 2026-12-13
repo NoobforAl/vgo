@@ -1,5 +1,5 @@
-// Package provision runs the "shell" and "file" provisioners of a machine, in
-// Vagrant's order and as often as they ask.
+// Package provision runs the "shell" and "file" provisioners of a machine, and
+// those that plugins provide, in Vagrant's order and as often as they ask.
 //
 // Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
 // SPDX-License-Identifier: MIT
@@ -16,10 +16,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/download"
 	"github.com/NoobforAl/vgo/internal/platform"
+	"github.com/NoobforAl/vgo/internal/pluginhost"
 	"github.com/NoobforAl/vgo/internal/secrets"
 )
 
@@ -47,13 +49,15 @@ type Options struct {
 	}
 	// Scrubber receives the secrets of sensitive provisioners. It may be nil.
 	Scrubber *secrets.Scrubber
+	// Plugins has the provisioners of the installed plugins. Nil means none.
+	Plugins pluginhost.Provisioners
 }
 
 type provisioning struct{ Options }
 
 var _ core.Provisioning = provisioning{}
 
-// New returns the "shell" and "file" provisioners.
+// New returns the "shell" and "file" provisioners, and those of o.Plugins.
 func New(o Options) core.Provisioning { return provisioning{o} }
 
 // nameOf is the name a provisioner is known by: its own, else the name option
@@ -150,19 +154,26 @@ func selected(p *config.Provisioner, only []string, provisioned bool) bool {
 }
 
 // check refuses what vgo cannot carry out.
-func check(p *config.Provisioner) error {
+func (s provisioning) check(p *config.Provisioner) error {
 	switch {
 	case p.Type == typeShell && p.Shell != nil:
 		return checkShell(p)
 	case p.Type == typeFile && p.File != nil:
 		return checkFile(p)
+	case s.hasPlugin(p):
+		return nil
+	}
+	reason := "vgo runs \"shell\" and \"file\"; --no-provision goes on without it."
+	if p.Plugin {
+		reason = "No installed plugin provides it; --no-provision goes on without it."
 	}
 	return ErrUnsupported.With("provisioner", label(p)).With("what", fmt.Sprintf("the type %q", p.Type)).
-		With("reason", "vgo runs \"shell\" and \"file\"; --no-provision goes on without it.")
+		With("reason", reason)
 }
 
-// Check reports what cannot be done. It changes nothing.
-func (provisioning) Check(m core.MachineContext, req core.ProvisionRequest) error {
+// Check reports what cannot be done. It changes nothing. The plugin of every
+// selected plugin provisioner is started to check the settings.
+func (s provisioning) Check(ctx context.Context, m core.MachineContext, req core.ProvisionRequest) error {
 	if req.Mode == core.ProvisionDisabled {
 		return nil
 	}
@@ -170,12 +181,38 @@ func (provisioning) Check(m core.MachineContext, req core.ProvisionRequest) erro
 	if err != nil {
 		return err
 	}
+	// The first interrupt ends the wait for a plugin.
+	wait, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := action.Interrupted(ctx)
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-wait.Done():
+		}
+	}()
+	var plugins []*config.Provisioner
 	for _, p := range plan {
 		if !selected(p, req.Only, false) {
 			continue
 		}
-		if err := check(p); err != nil {
+		if err := s.check(p); err != nil {
 			return err
+		}
+		if s.hasPlugin(p) {
+			plugins = append(plugins, p)
+		}
+	}
+	// What needs no program comes first.
+	for _, p := range plugins {
+		if err := s.checkSettings(wait, m, p); err != nil {
+			select {
+			case <-stop:
+				return action.ErrInterrupted.Wrap(err)
+			default:
+				return err
+			}
 		}
 	}
 	return nil
@@ -228,7 +265,7 @@ func (s provisioning) Run(ctx context.Context, t core.ProvisionTarget, req core.
 		if !selected(p, req.Only, skip) {
 			continue
 		}
-		if err := check(p); err != nil {
+		if err := s.check(p); err != nil {
 			return err
 		}
 		name := p.Type
@@ -237,7 +274,10 @@ func (s provisioning) Run(ctx context.Context, t core.ProvisionTarget, req core.
 		}
 		m.UI().Info("Running provisioner: " + name + "...")
 		run := s.shell
-		if p.Type == typeFile {
+		switch {
+		case p.Plugin:
+			run = s.plugin
+		case p.Type == typeFile:
 			run = s.file
 		}
 		if err := run(ctx, t, p); err != nil {

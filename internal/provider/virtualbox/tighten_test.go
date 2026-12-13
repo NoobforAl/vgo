@@ -13,7 +13,7 @@ func TestTighten(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no mode bits")
 	}
-	p := &provider{backend: &backend{Options: Options{Platform: platform.Platform{OS: "linux"}}}}
+	p := &provider{backend: &backend{Platform: platform.Platform{OS: "linux"}}}
 	for mode, want := range map[os.FileMode]os.FileMode{0o644: 0o600, 0o640: 0o600, 0o400: 0o400, 0o600: 0o600} {
 		path := filepath.Join(t.TempDir(), "key")
 		if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {

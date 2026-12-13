@@ -90,10 +90,11 @@ func (p provisionWith) Set(text string) error {
 }
 
 // CheckProvisionWith refuses a name of --provision-with that is neither a
-// provisioner of one of the machines nor a kind of provisioner.
-func CheckProvisionWith(machines []*core.Machine, only []string) error {
+// provisioner of one of the machines nor a kind of provisioner. plugins are the
+// kinds that installed plugins provide.
+func CheckProvisionWith(machines []*core.Machine, only, plugins []string) error {
 	for _, name := range only {
-		known := slices.Contains(provisionerTypes, name)
+		known := slices.Contains(provisionerTypes, name) || slices.Contains(plugins, name)
 		for _, m := range machines {
 			for _, p := range m.Config().VM.Provisioners {
 				own := p.Name

@@ -264,7 +264,7 @@ func (p *provider) prepareResume() action.Step {
 			return ErrNotSuspended.With("name", s.m.Name()).With("state", state)
 		}
 		upStartKey.Set(r, at)
-		if err := p.Provisioning.Check(s.m, request(r)); err != nil {
+		if err := p.Provisioning.Check(ctx, s.m, request(r)); err != nil {
 			return err
 		}
 		if at.running {

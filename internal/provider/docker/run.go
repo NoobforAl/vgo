@@ -34,7 +34,7 @@ func (p *provider) prepareRun() action.Step {
 		if _, ok := core.ContainerRunKey.Get(r); !ok {
 			return errNoRunRequest
 		}
-		if s.spec, err = p.check(core.ProvisionRequest{Mode: core.ProvisionDisabled}); err != nil {
+		if s.spec, err = p.check(ctx, core.ProvisionRequest{Mode: core.ProvisionDisabled}); err != nil {
 			return err
 		}
 		return next(ctx)

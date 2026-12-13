@@ -16,7 +16,7 @@ import (
 func Machine(t testing.TB, h *harness.Harness, provider string) (*core.Machine, *uitest.Recorder) {
 	t.Helper()
 	said := &uitest.Recorder{}
-	inv := &cli.Invocation{UI: said, Platform: h.Platform(), Scrubber: h.Scrubber, Runner: h.Runner}
+	inv := &cli.Invocation{UI: said, Platform: h.Platform(), Scrubber: h.Scrubber, Runner: h.Runner, PluginTypes: h.PluginTypes}
 	p, err := project.Open(inv, h.Registry)
 	if err != nil {
 		t.Fatal(err)

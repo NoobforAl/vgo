@@ -53,15 +53,32 @@ vm {
 }
 ```
 
-Without `make`: `go build -o dist/ ./cmd/vgo`. Needs Go 1.26 or newer; build with
+Without `make`: `go build -o dist/ ./cmd/vgo`. Needs Go 1.27 or newer; build with
 the newest patch release, which has the security fixes.
 
 **Only use boxes you trust.** A box carries its own settings, which can share your
 folders with the machine or change it (see ADR-034 in
 [docs/DECISIONS.md](docs/DECISIONS.md)).
 
+## Plugins
+
+You can write your own commands, provisioners and synced folder types in Go.
+Ruby plugins of Vagrant do not work.
+
+```sh
+vgo plugin create hello --type command
+cd hello
+go mod tidy
+vgo plugin install .
+vgo hello
+```
+
+A plugin is a program that runs on your computer with your rights, so install
+only what you trust. See [docs/PLUGINS.md](docs/PLUGINS.md).
+
 | Document | Contents |
 |---|---|
+| [docs/PLUGINS.md](docs/PLUGINS.md) | How to write and install plugins |
 | [PLAN.md](PLAN.md) | Phased roadmap and Definition of Done |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design |
 | [docs/PARITY.md](docs/PARITY.md) | Vagrant component to Go package map and status |

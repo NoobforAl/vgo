@@ -41,7 +41,7 @@ func run(_ context.Context, inv *cli.Invocation) (int, error) {
 		return 1, cli.ErrInvalidOptions.With("help", usage)
 	}
 
-	loaded, err := load.Load(inv.Platform)
+	loaded, err := load.Load(inv.Platform, inv.PluginTypes)
 	if err != nil {
 		// Secrets named by a broken file must still not show in its errors.
 		if loaded != nil {

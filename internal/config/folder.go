@@ -62,7 +62,16 @@ type SyncedFolder struct {
 	// TypeOptions are "<type>__<option>" entries, which override the option
 	// when that type is used. See ForType.
 	TypeOptions []source.Entry
+	// Plugin says that a plugin provides the type.
+	Plugin bool
+	// PluginOptions are the "<type>__<option>" entries for plugin types. See
+	// PluginSettings.
+	PluginOptions []PluginOption
 }
+
+// vgoOptions are the options vgo acts on itself whatever the type is, so that
+// with a plugin's prefix they override vgo's and are not given to the plugin.
+var vgoOptions = []string{"create", "disabled", "guestpath", "id"}
 
 var folderFields = fields[SyncedFolder]{
 	key("guestpath", func(f *SyncedFolder) *Value[string] { return &f.GuestPath }, readString),
@@ -116,6 +125,12 @@ func (f *SyncedFolder) ForType(kind string) SyncedFolder {
 func (d *decoder) syncedFolder(vm *VM, c source.Call) {
 	d.noBlock(c)
 	d.maxArgs(c, 2)
+	if d.fromBox {
+		var ignored bool
+		if c, ignored = d.boxFolder(c); ignored {
+			return
+		}
+	}
 	if len(c.Args) == 0 {
 		d.errorf(c.Pos, "vm.synced_folder needs a host path")
 		return
@@ -184,7 +199,34 @@ func (d *decoder) syncedFolder(vm *VM, c source.Call) {
 	vm.addSyncedFolder(f)
 }
 
+// boxFolder takes out of a box's synced folder what would be told to a plugin,
+// which runs on this computer. A folder of a plugin type is ignored as a whole.
+func (d *decoder) boxFolder(c source.Call) (source.Call, bool) {
+	for _, e := range c.Kwargs {
+		if e.Key != "type" {
+			continue
+		}
+		// A bad value is reported later.
+		if kind, err := readName(e.Value); err == nil && d.plugins.folder(kind) {
+			d.warnf(c.Pos, "the %q synced folder of a box Vagrantfile is ignored, because a plugin acts on this computer", kind)
+			return c, true
+		}
+	}
+	c.Kwargs = slices.DeleteFunc(slices.Clone(c.Kwargs), func(e source.Entry) bool {
+		_, _, ok := d.plugins.pluginOption(e.Key)
+		if ok {
+			d.warnf(e.Pos, "%q in a box Vagrantfile is ignored, because a plugin acts on this computer", e.Key)
+		}
+		return ok
+	})
+	return c, false
+}
+
 func (d *decoder) folderOption(f *SyncedFolder, e source.Entry) {
+	if kind, option, ok := d.plugins.pluginOption(e.Key); ok {
+		d.pluginFolderOption(f, kind, option, e)
+		return
+	}
 	if _, ok := folderFields.find(e.Key); ok {
 		assign(d, folderFields, f, "synced_folder", e.Key, e.Value, e.Pos)
 		if e.Key == "bsd__nfs_options" {
@@ -206,12 +248,27 @@ func (d *decoder) folderOption(f *SyncedFolder, e source.Entry) {
 	d.errorf(e.Pos, "unknown option %q for synced_folder; accepted: name, nfs, %s", e.Key, folderFields.names())
 }
 
+func (d *decoder) pluginFolderOption(f *SyncedFolder, kind, option string, e source.Entry) {
+	if slices.Contains(vgoOptions, option) {
+		assign(d, folderFields, &SyncedFolder{}, "synced_folder", option, e.Value, e.Pos) // checks the type only
+		f.TypeOptions = append(f.TypeOptions, e)
+		return
+	}
+	value, err := pluginValue(e.Value)
+	if err != nil {
+		d.errorf(e.Pos, "synced_folder.%s: %v", e.Key, err)
+		return
+	}
+	f.PluginOptions = append(f.PluginOptions, PluginOption{Type: kind, Option: option, Value: value, Pos: e.Pos})
+}
+
 // addSyncedFolder merges option by option with an entry of the same name.
 func (v *VM) addSyncedFolder(f *SyncedFolder) {
 	for _, old := range v.SyncedFolders {
 		if old.Name == f.Name {
 			folderFields.merge(old, f)
 			old.TypeOptions = append(slices.Clone(old.TypeOptions), f.TypeOptions...)
+			old.PluginOptions = append(slices.Clone(old.PluginOptions), f.PluginOptions...)
 			// The host path is not in the table: it is an argument, not an option.
 			old.HostPath, old.Pos = f.HostPath, f.Pos
 			return
@@ -227,7 +284,7 @@ func (v *VM) mergeSyncedFolders(src []*SyncedFolder) {
 	}
 }
 
-func (v *VM) finalizeSyncedFolders() {
+func (v *VM) finalizeSyncedFolders(plugins PluginTypes) {
 	shared := slices.ContainsFunc(v.SyncedFolders, func(f *SyncedFolder) bool {
 		return f.HostPath.V == "." || f.Name == "/vagrant"
 	})
@@ -246,6 +303,7 @@ func (v *VM) finalizeSyncedFolders() {
 		boolDefault(&f.Create, false)
 		boolDefault(&f.HostPathExact, false)
 		fallback(&f.ID, f.Name)
+		f.Plugin = plugins.folder(f.Type.V)
 	}
 }
 
@@ -273,8 +331,9 @@ func (c *checker) syncedFolders(folders []*SyncedFolder) {
 			c.errorf(f.Pos, "synced_folder host path %q is not a directory; create it or set create to true", host)
 		}
 		kind := f.Type.V
-		if kind != "" && !slices.Contains(folderTypes, kind) {
-			c.errorf(f.Type.Pos, "unknown synced_folder type %q; accepted: %s", kind, strings.Join(folderTypes, ", "))
+		if kind != "" && !f.Plugin && !slices.Contains(folderTypes, kind) {
+			c.errorf(f.Type.Pos, "unknown synced_folder type %q; accepted: %s", kind,
+				accepted(folderTypes, c.env.plugins.SyncedFolders))
 		}
 		if kind == "nfs" {
 			if !f.NFSQuiet.V && (f.Owner.State == Set || f.Group.State == Set) {

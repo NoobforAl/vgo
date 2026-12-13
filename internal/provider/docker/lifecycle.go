@@ -180,7 +180,7 @@ func (p *provider) prepareProvision() action.Step {
 			core.ProvisionKey.Set(r, req)
 		}
 		if p.usesSSH() {
-			if err := p.Provisioning.Check(s.m, req); err != nil {
+			if err := p.Provisioning.Check(ctx, s.m, req); err != nil {
 				return fmt.Errorf("check the provisioners: %w", err)
 			}
 		}

@@ -65,7 +65,7 @@ func rsyncFolder(f folder) RsyncFolder {
 
 // Configured returns the rsync folders the configuration names now.
 func Configured(o Options, m core.MachineContext) ([]RsyncFolder, error) {
-	folders, err := (&manager{Options: o}).ready(m, false)
+	folders, err := (&manager{Options: o, builtInOnly: true}).ready(m, false)
 	if err != nil {
 		return nil, err
 	}

@@ -379,7 +379,7 @@ func TestCheck(t *testing.T) {
 		{line: `config.vm.provision "file", source: ".", destination: "~bob/x"`, want: ErrUnsupported},
 	} {
 		f := setup(t, Options{}, tt.line)
-		err := f.run.Check(f.m, tt.req)
+		err := f.run.Check(t.Context(), f.m, tt.req)
 		if !errors.Is(err, tt.want) || (tt.want == nil) != (err == nil) {
 			t.Errorf("%s %+v: %v, want %v", tt.line, tt.req, err, tt.want)
 		}

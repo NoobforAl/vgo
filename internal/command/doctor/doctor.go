@@ -35,7 +35,7 @@ func run(ctx context.Context, inv *cli.Invocation) (int, error) {
 		return 1, cli.ErrInvalidOptions.With("help", usage)
 	}
 
-	results := checks.Doctor{Platform: inv.Platform, Runner: inv.Runner}.Run(ctx)
+	results := checks.Doctor{Platform: inv.Platform, Runner: inv.Runner, PluginTypes: inv.PluginTypes}.Run(ctx)
 	// An interrupted run would report every program as broken.
 	if err := ctx.Err(); err != nil {
 		return 1, fmt.Errorf("doctor: %w", err)

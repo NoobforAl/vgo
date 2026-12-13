@@ -49,7 +49,7 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	if err = sel.Validate(inv.UI); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
-	if err = project.CheckProvisionWith(sel.Machines, flags.Only()); err != nil {
+	if err = project.CheckProvisionWith(sel.Machines, flags.Only(), inv.PluginTypes.Provisioners); err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
 	}
 	// Asked for by name, provisioners run again.

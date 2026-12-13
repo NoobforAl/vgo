@@ -56,7 +56,7 @@ func (p *provider) handleBox() action.Step {
 			}
 			cfg = s.m.Config()
 			// The box may ask for more than the project does.
-			if err = p.checkConfiguration(s, request(r), upStart{create: true}); err != nil {
+			if err = p.checkConfiguration(ctx, s, request(r), upStart{create: true}); err != nil {
 				return err
 			}
 			if found, ok, err = p.findBox(cfg); err != nil {

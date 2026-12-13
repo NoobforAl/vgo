@@ -1,0 +1,53 @@
+package main
+
+import (
+	"context"
+	"io"
+	"slices"
+	"testing"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// The tests need no vgo and no machine: sdk.Machine is an interface, so a test
+// brings its own. A method that the fake does not write panics.
+type fakeMachine struct {
+	sdk.Machine
+	ran, said []string
+}
+
+func (m *fakeMachine) Execute(_ context.Context, c sdk.GuestCommand) (int, error) {
+	m.ran = append(m.ran, c.Line)
+	_, err := io.WriteString(c.Stdout, "done\n")
+	return 0, err
+}
+
+func (m *fakeMachine) Output(msg string) { m.said = append(m.said, msg) }
+
+func TestProvision(t *testing.T) {
+	p := &provisioner{}
+	if err := p.Configure(context.Background(), sdk.Values{"message": "it's me"}); err != nil {
+		t.Fatal(err)
+	}
+	m := &fakeMachine{}
+	if err := p.Provision(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m.ran, []string{`echo 'it'\''s me'`}) {
+		t.Errorf("ran %q", m.ran)
+	}
+	if !slices.Equal(m.said, []string{"done"}) {
+		t.Errorf("said %q", m.said)
+	}
+}
+
+func TestSettings(t *testing.T) {
+	for _, bad := range []sdk.Values{
+		{"message": int64(1)}, // not a string
+		{"color": "red"},      // not a setting of this provisioner
+	} {
+		if err := (&provisioner{}).Configure(context.Background(), bad); err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+}

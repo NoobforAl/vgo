@@ -1,0 +1,121 @@
+// This vgo plugin adds the synced folder type "<%.Name%>", which copies a
+// directory of the host into the machine:
+//
+//	config.vm.synced_folder "site", "/srv/site", type: "<%.Name%>"
+//
+// vgo starts this program when a project uses it. Run by hand it does nothing.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// main is only this line: sdk.Serve talks to vgo until vgo is done.
+func main() {
+	sdk.Serve(plugin())
+}
+
+// plugin is everything this program provides.
+func plugin() sdk.Plugin {
+	return sdk.Plugin{
+		Name:    "<%.Name%>",
+		Version: "0.1.0",
+		SyncedFolders: []sdk.SyncedFolderFactory{
+			{Type: "<%.Name%>", New: func() sdk.SyncedFolder { return folder{} }},
+		},
+	}
+}
+
+// folder shares the folders of type "<%.Name%>".
+type folder struct{}
+
+// Usable returns why this type cannot work with the machine, or nil. This one
+// works with every machine.
+func (folder) Usable(context.Context, sdk.Machine) error { return nil }
+
+// Enable shares the folders. vgo calls it after each boot, so it may run again
+// for a machine that has the files already.
+func (folder) Enable(ctx context.Context, m sdk.Machine, folders []sdk.Folder) error {
+	for _, f := range folders {
+		if err := share(ctx, m, f); err != nil {
+			return fmt.Errorf("copy %s to %s: %w", f.HostPath, f.GuestPath, err)
+		}
+	}
+	return nil
+}
+
+// share copies one folder into the machine.
+//
+// Options holds what the project file wrote as "<%.Name%>__<option>": here
+// "<%.Name%>__owner" arrives as "owner".
+func share(ctx context.Context, m sdk.Machine, f sdk.Folder) (failed error) {
+	var owner string
+	for key, value := range f.Options {
+		name, ok := value.(string)
+		switch {
+		case key != "owner":
+			return fmt.Errorf("unknown option <%.Name%>__%s", key)
+		case !ok || name == "":
+			return errors.New("<%.Name%>__owner must be the name of a user")
+		}
+		owner = name
+	}
+
+	m.Output("Copying " + f.HostPath + " to " + f.GuestPath)
+	// The files go to a new directory first and are put in place as root. That
+	// also works when they are there already and belong to another user.
+	printed, err := run(ctx, m, "mktemp -d")
+	if err != nil {
+		return err
+	}
+	staging := strings.TrimSpace(printed)
+	if !strings.HasPrefix(staging, "/") {
+		return errors.New("mktemp named no directory")
+	}
+	defer func() {
+		// Also after an interrupt.
+		_, removeErr := run(context.WithoutCancel(ctx), m, "sudo rm -rf -- "+quote(staging))
+		failed = errors.Join(failed, removeErr)
+	}()
+
+	// "/." copies what is in the directory, not the directory itself.
+	from := strings.TrimRight(filepath.ToSlash(f.HostPath), "/") + "/."
+	if err := m.Upload(ctx, from, staging); err != nil {
+		return err
+	}
+	// mktemp makes a private directory, and cp -p would pass that on.
+	line := "chmod 755 " + quote(staging)
+	if owner != "" {
+		line += " && sudo chown -R -- " + quote(owner) + " " + quote(staging)
+	}
+	guest := quote(f.GuestPath)
+	line += " && sudo mkdir -p -- " + guest + " && sudo cp -R -p -- " + quote(staging+"/.") + " " + guest
+	_, err = run(ctx, m, line)
+	return err
+}
+
+// run runs a command in the machine, fails unless it succeeds, and returns what
+// it printed.
+func run(ctx context.Context, m sdk.Machine, line string) (string, error) {
+	var out, said strings.Builder
+	status, err := m.Execute(ctx, sdk.GuestCommand{Line: line, Stdout: &out, Stderr: &said})
+	if err != nil {
+		return "", err
+	}
+	if status != 0 {
+		return "", fmt.Errorf("status %d: %s", status, strings.TrimSpace(said.String()))
+	}
+	return out.String(), nil
+}
+
+// quote makes text one word of a shell command. Always quote what comes from a
+// project file before it goes into a command line.
+func quote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+}

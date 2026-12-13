@@ -102,7 +102,7 @@ func TestSetSharesRefusesBeforeChanging(t *testing.T) {
 }
 
 func TestHostPath(t *testing.T) {
-	windows := &provider{backend: &backend{Options: Options{Platform: platform.Platform{OS: "windows"}}}}
+	windows := &provider{backend: &backend{Platform: platform.Platform{OS: "windows"}}}
 	for in, want := range map[string]string{
 		"C:/Users/me/a b": `\\?\C:\Users\me\a b`,
 		`D:\`:             `D:\`,
@@ -112,7 +112,7 @@ func TestHostPath(t *testing.T) {
 			t.Errorf("hostPath(%q) = %q, want %q", in, got, want)
 		}
 	}
-	linux := &provider{backend: &backend{Options: Options{Platform: platform.Platform{OS: "linux"}}}}
+	linux := &provider{backend: &backend{Platform: platform.Platform{OS: "linux"}}}
 	if got := linux.hostPath(`/a\b`); got != `/a\b` {
 		t.Errorf("hostPath = %q", got)
 	}

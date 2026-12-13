@@ -16,6 +16,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/cli"
 	"github.com/NoobforAl/vgo/internal/command/box"
 	"github.com/NoobforAl/vgo/internal/command/validate"
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/process/processtest"
 	"github.com/NoobforAl/vgo/test/fakes/harness"
@@ -35,7 +36,7 @@ func valid(t *testing.T, h *harness.Harness) *load.Result {
 	t.Helper()
 	h.OK(validate.Command())
 	h.Expect("Vagrantfile validated successfully.")
-	loaded, err := load.Load(h.Platform())
+	loaded, err := load.Load(h.Platform(), config.PluginTypes{})
 	if err != nil {
 		t.Fatal(err)
 	}

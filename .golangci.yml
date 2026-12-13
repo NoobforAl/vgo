@@ -92,6 +92,9 @@ linters:
         run-programs-through-runner:
           files:
             - "!**/internal/process/**"
+            # A plugin is a program that is talked to while it runs, which
+            # process.Runner does not offer.
+            - "!**/internal/pluginhost/**"
             - "!$test"
           deny:
             - pkg: os/exec

@@ -61,12 +61,10 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry, t doc
 		return 1, errCommandRequired
 	}
 	req := core.ContainerRun{
-		ContainerCommand: core.ContainerCommand{
-			Command: line, TTY: *tty, Detach: detach.Value,
-			// As in Vagrant, a terminal comes with input.
-			Interactive: *tty && !detach.Value,
-		},
-		Remove: *remove,
+		Command: line, TTY: *tty, Detach: detach.Value,
+		// As in Vagrant, a terminal comes with input.
+		Interactive: *tty && !detach.Value,
+		Remove:      *remove,
 	}
 
 	sel, err := dockerexec.Select(ctx, inv, registry, names, req.TTY)

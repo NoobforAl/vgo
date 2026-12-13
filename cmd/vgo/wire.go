@@ -35,6 +35,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/keys"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/plugin"
+	"github.com/NoobforAl/vgo/internal/pluginstore"
 	"github.com/NoobforAl/vgo/internal/process"
 	"github.com/NoobforAl/vgo/internal/provider/docker"
 	"github.com/NoobforAl/vgo/internal/provider/hyperv"
@@ -47,9 +48,9 @@ import (
 )
 
 // registry holds the built-in providers. warn reports what a download has to
-// say.
+// say. plugins is where the types that installed plugins add come from.
 func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Progress,
-	warn func(string),
+	warn func(string), plugins *pluginstore.Store,
 ) (*plugin.Registry, error) {
 	r := &plugin.Registry{}
 	home, err := state.NewHome(host)
@@ -65,8 +66,10 @@ func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Pr
 	})
 	boxes := box.New(box.Options{Home: home, Platform: host, Fetcher: manager, Progress: progress})
 	insecureKeys := func() ([]string, error) { return keys.Insecure(home) }
-	folders := syncedfolder.New(syncedfolder.Options{Platform: host, Runner: process.Exec{}})
-	provisioning := provision.New(provision.Options{Platform: host, Fetcher: manager, Scrubber: scrubber})
+	folders := syncedfolder.New(syncedfolder.Options{Platform: host, Runner: process.Exec{}, Plugins: plugins})
+	provisioning := provision.New(provision.Options{
+		Platform: host, Fetcher: manager, Scrubber: scrubber, Plugins: plugins,
+	})
 
 	for _, d := range []core.ProviderDescriptor{
 		virtualbox.Descriptor(virtualbox.Options{

@@ -6,7 +6,6 @@ package config
 import (
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/NoobforAl/vgo/internal/config/source"
 )
@@ -31,6 +30,13 @@ type Provisioner struct {
 	File  *FileProvisioner // set when Type is "file"
 	// Unchecked keeps the settings of other types, which are not checked yet.
 	Unchecked []source.Node
+
+	// Plugin says that a plugin provides the type.
+	Plugin bool
+	// Settings is what the plugin is given. A value is a string, bool, int64,
+	// float64, nil, []any or map[string]any. After Resolve it is never nil when
+	// Plugin is set; otherwise it is nil.
+	Settings map[string]any
 }
 
 // Anchor is what a provisioner runs before or after.
@@ -202,25 +208,35 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 		name = id
 		options = slices.Delete(options, i, i+1)
 	}
-	if !slices.Contains(provisionerTypes, kind) {
-		d.errorf(c.Pos, "unknown provisioner type %q; accepted: %s", kind, strings.Join(provisionerTypes, ", "))
+	plugin := d.plugins.provisioner(kind)
+	if !plugin && !slices.Contains(provisionerTypes, kind) {
+		d.errorf(c.Pos, "unknown provisioner type %q; accepted: %s", kind, accepted(provisionerTypes, d.plugins.Provisioners))
+		return
+	}
+	if plugin && d.fromBox {
+		// A box is downloaded from others, and a plugin runs on this computer.
+		d.warnf(c.Pos, "the %q provisioner of a box Vagrantfile is ignored, because a plugin acts on this computer", kind)
 		return
 	}
 
 	p := vm.provisioner(name)
 	isNew := false
 	if p == nil {
-		isNew, p = true, &Provisioner{Name: name, Type: kind, Pos: c.Pos}
+		isNew, p = true, &Provisioner{Name: name, Type: kind, Plugin: plugin, Pos: c.Pos}
 		vm.Provisioners = append(vm.Provisioners, p)
 	} else if p.Type != kind {
 		d.errorf(c.Pos, "provisioner %q is already a %s provisioner", name, p.Type)
 		return
 	}
-	next := &Provisioner{Type: kind}
+	next := &Provisioner{Type: kind, Plugin: plugin}
 	// The blocks of unchecked types may call methods, such as add_recipe, so
 	// they are kept whole.
-	if kind == "shell" || kind == "file" {
+	switch {
+	case kind == "shell" || kind == "file":
 		options = append(options, d.bodyEntries(c.Block, "provision")...)
+	case plugin:
+		next.Settings = map[string]any{}
+		options = d.pluginOptions(next.Settings, options, c.Block)
 	}
 	for _, e := range options {
 		switch {
@@ -235,20 +251,20 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 			d.provisionerOption(next, e)
 		}
 	}
-	if kind != "shell" && kind != "file" && c.Block != nil {
+	if kind != "shell" && kind != "file" && !plugin && c.Block != nil {
 		next.Unchecked = append(next.Unchecked, c.Block.Body...)
 	}
 	if !isNew {
 		p.mergeConfig(p, next)
 		return
 	}
-	p.Shell, p.File, p.Unchecked = next.Shell, next.File, next.Unchecked
+	p.Shell, p.File, p.Unchecked, p.Settings = next.Shell, next.File, next.Unchecked, next.Settings
 	switch {
 	case kind == "shell" && p.Shell == nil:
 		p.Shell = &Shell{}
 	case kind == "file" && p.File == nil:
 		p.File = &FileProvisioner{}
-	case kind != "shell" && kind != "file":
+	case kind != "shell" && kind != "file" && !plugin:
 		d.warnf(c.Pos, "the settings of the %q provisioner are not checked yet", kind)
 	}
 }
@@ -304,7 +320,11 @@ func (p *Provisioner) mergeConfig(low, high *Provisioner) {
 		}
 	}
 	unchecked := append(slices.Clone(low.Unchecked), high.Unchecked...)
-	p.Shell, p.File, p.Unchecked = shell, file, unchecked
+	var settings map[string]any
+	if low.Settings != nil || high.Settings != nil {
+		settings = mergeSettings(low.Settings, high.Settings)
+	}
+	p.Shell, p.File, p.Unchecked, p.Settings = shell, file, unchecked, settings
 }
 
 // mergeProvisioners merges by name. A redefined provisioner moves to the place
@@ -351,6 +371,9 @@ func (v *VM) finalizeProvisioners(env *Environment) {
 			if (a.V.Name == "each" || a.V.Name == "all") && v.provisioner(a.V.Name) == nil {
 				a.V = Anchor{Each: a.V.Name == "each", All: a.V.Name == "all"}
 			}
+		}
+		if p.Plugin {
+			p.Settings = plainSettings(p.Settings)
 		}
 		if p.Shell != nil {
 			shell := *p.Shell

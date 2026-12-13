@@ -166,7 +166,7 @@ func (p *provider) prepareRestore() action.Step {
 				return err
 			}
 			if !req.NoStart {
-				if err := p.checkConfiguration(s, request(r), upStart{}); err != nil {
+				if err := p.checkConfiguration(ctx, s, request(r), upStart{}); err != nil {
 					return err
 				}
 			}

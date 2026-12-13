@@ -144,7 +144,7 @@ func (f *fragment) finalize(env *Environment) *Config {
 	fallback(&v.UsablePortRange, PortRange{Lo: 2200, Hi: 2250})
 
 	v.finalizeNetworks(env.provider)
-	v.finalizeSyncedFolders()
+	v.finalizeSyncedFolders(env.plugins)
 	v.finalizeProvisioners(env)
 	for _, x := range v.Disks {
 		x.finalize(env.provider)
@@ -226,8 +226,9 @@ func (c *checker) vm(v *VM) {
 		}
 	}
 	for _, t := range v.AllowedSyncedFolderTypes.V {
-		if !slices.Contains(folderTypes, t) {
-			c.errorf(v.AllowedSyncedFolderTypes.Pos, "vm.allowed_synced_folder_types: unknown type %q; accepted: %s", t, strings.Join(folderTypes, ", "))
+		if !slices.Contains(folderTypes, t) && !c.env.plugins.folder(t) {
+			c.errorf(v.AllowedSyncedFolderTypes.Pos, "vm.allowed_synced_folder_types: unknown type %q; accepted: %s",
+				t, accepted(folderTypes, c.env.plugins.SyncedFolders))
 		}
 	}
 

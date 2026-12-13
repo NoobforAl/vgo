@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/platform"
 )
@@ -17,6 +18,8 @@ type project struct {
 	t    *testing.T
 	root string
 	env  map[string]string
+	// plugins stands for the installed plugins.
+	plugins config.PluginTypes
 }
 
 func newProject(t *testing.T) *project {
@@ -43,7 +46,7 @@ func (p *project) load() (*load.Result, error) {
 		LookupEnv:   func(k string) (string, bool) { v, ok := p.env[k]; return v, ok },
 		UserHomeDir: func() (string, error) { return filepath.Join(p.root, "user"), nil },
 		Getwd:       func() (string, error) { return p.root, nil },
-	})
+	}, p.plugins)
 }
 
 func (p *project) mustLoad() *load.Result {

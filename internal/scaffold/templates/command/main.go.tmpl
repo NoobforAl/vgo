@@ -1,0 +1,84 @@
+// This vgo plugin adds the command "vgo <%.Name%>".
+//
+// vgo starts this program when the command is used. Run by hand it does nothing.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// main is only this line: sdk.Serve talks to vgo until vgo is done.
+func main() {
+	sdk.Serve(plugin())
+}
+
+// plugin is everything this program provides.
+func plugin() sdk.Plugin {
+	return sdk.Plugin{
+		Name:     "<%.Name%>",
+		Version:  "0.1.0",
+		Commands: []sdk.Command{command{}},
+	}
+}
+
+// command is "vgo <%.Name%>".
+type command struct{}
+
+// Info is what the help of vgo shows.
+func (command) Info() sdk.CommandInfo {
+	return sdk.CommandInfo{
+		Name:     "<%.Name%>",
+		Synopsis: "greets every machine of the project",
+		Flags: []sdk.Flag{
+			{Name: "greeting", Short: "g", Usage: "what to say", TakesValue: true},
+		},
+	}
+}
+
+// Run does the work and returns the exit status. args are the words after
+// "vgo <%.Name%>".
+func (command) Run(ctx context.Context, env sdk.Env, args []string) (int, error) {
+	greeting, err := parse(args)
+	if err != nil {
+		return 1, err
+	}
+	machines, err := env.Machines(ctx)
+	if err != nil {
+		return 1, err
+	}
+	for _, m := range machines {
+		// Execute runs a command inside the machine, which must be running.
+		var out strings.Builder
+		status, err := m.Execute(ctx, sdk.GuestCommand{Line: "hostname", Stdout: &out})
+		if err != nil {
+			return 1, err
+		}
+		if status != 0 {
+			return 1, fmt.Errorf("hostname ended with status %d", status)
+		}
+		m.Output(greeting + " from " + strings.TrimSpace(out.String()))
+	}
+	return 0, nil
+}
+
+// parse reads the options of the command. vgo passes them as they were typed.
+func parse(args []string) (greeting string, err error) {
+	flags := flag.NewFlagSet("<%.Name%>", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&greeting, "greeting", "hello", "what to say")
+	flags.StringVar(&greeting, "g", "hello", "what to say")
+	if err := flags.Parse(args); err != nil {
+		return "", err
+	}
+	if flags.NArg() > 0 {
+		return "", errors.New("<%.Name%> takes no arguments")
+	}
+	return greeting, nil
+}

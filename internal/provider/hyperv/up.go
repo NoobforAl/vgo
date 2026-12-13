@@ -156,7 +156,7 @@ func (p *provider) checkConfiguration(ctx context.Context, s *session, req core.
 	if err := checkSupported(s.m.Config()); err != nil {
 		return err
 	}
-	if err := p.Provisioning.Check(s.m, req); err != nil {
+	if err := p.Provisioning.Check(ctx, s.m, req); err != nil {
 		return err
 	}
 	// The machine is set up when it boots; a paused one only goes on.

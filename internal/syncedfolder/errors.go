@@ -25,6 +25,9 @@ var (
 			"%{folder}. vgo tried: %{types}. The \"virtualbox\" type needs the\n"+
 			"VirtualBox provider with functional_vboxsf, and \"rsync\" needs the rsync\n"+
 			"program on this computer.")
+	// ErrPlugin: the plugin of a synced folder type failed, in its own words.
+	ErrPlugin = apperr.New("synced_folder_plugin_failed",
+		"The plugin of the synced folder type \"%{type}\" %{what}:\n\n%{reason}")
 	ErrHostPath = newError("shared_folder_hostpath_missing", "VagrantError",
 		"The host path of the shared folder is missing or is not a directory: %{path}")
 	ErrCreate = newError("shared_folder_create_failed", "SharedFolderCreateFailed",
