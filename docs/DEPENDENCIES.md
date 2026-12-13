@@ -22,7 +22,7 @@ from OSV for the listed version.
 | `golang.org/x/sys` | v0.51.0 | BSD-3-Clause | 1.26.0 | 2026-12-10 | 1 | Windows and Unix calls the stdlib does not expose. |
 | `github.com/gofrs/flock` | v0.13.2 | BSD-3-Clause | 1.26.0 | 2026-12-01 | 3 | Cross-platform file locks for machine and box state. |
 | `golang.org/x/crypto` | v0.61.0 | BSD-3-Clause | 1.26.0 | 2026-12-11 | 5 | SSH client and keys. No stdlib equivalent. |
-| `github.com/awnumar/memguard` | v0.23.0 | Apache-2.0 | 1.23.1 | 2025-08-27 (release) | 5 | Keep private keys out of dumps and swap (ADR-026, which lists the limits). Brings `memcall` (Apache-2.0). A web search found no advisory; `govulncheck` has not checked it. |
+| `github.com/awnumar/memguard` | v0.23.0 | Apache-2.0 | 1.23.1 | 2025-08-27 (release) | 5 | Keep private keys out of dumps and swap (ADR-026, which lists the limits). Brings `memcall` (Apache-2.0), at v0.5.0 since 2026-12-14. `govulncheck` reports nothing for either (2026-12-14). |
 | `github.com/pkg/sftp` | v1.13.13 | BSD-2-Clause | 1.25.0 | 2026-12-10 | 6 | File upload over SSH. Confirm in Phase 6 whether SCP behaviour must be matched instead. |
 | `github.com/moby/moby/client` | v0.6.4 | Apache-2.0 | 1.25 | 2026-12-10 (release) | 8 | Docker Engine API (ADR-030). Brings `moby/moby/api` v1.57.1, `containerd/errdefs` v1.0.0 (both used directly) and the modules listed below. |
 | `github.com/masterzen/winrm` | v0.0.0-20261203182748-da935e8e1142 | Apache-2.0 | 1.24.0 | 2026-12-03 | 9 | WinRM client. **Has no tagged release**, so pin the commit. |
@@ -45,9 +45,13 @@ The Docker library also builds in, at the versions in `go.mod`:
 modules (Apache-2.0) and `cespare/xxhash` (MIT). Advisories for them are checked
 by `govulncheck` in CI.
 
-The OpenTelemetry modules are at v1.47.0, not the v1.35.0 that the Docker
-library asks for: `govulncheck` reported GO-2026-6974 (2026-12-14). This brought
-`go-logr/logr` to v1.4.4 and added `cespare/xxhash` v2.3.0.
+The OpenTelemetry modules are at v1.48.0, not the v1.35.0 that the Docker
+library asks for: `govulncheck` reported GO-2026-6974 in v1.35.0 (2026-12-14).
+This brought `go-logr/logr` to v1.4.4 and added `cespare/xxhash` v2.3.0.
+
+On 2026-12-14, at your request, `memcall`, `Microsoft/go-winio`,
+`felixge/httpsnoop` and the OpenTelemetry modules were updated to their newest
+versions. Their licences did not change.
 
 ## Considered and not proposed
 
