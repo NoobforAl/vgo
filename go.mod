@@ -3,7 +3,7 @@ module github.com/NoobforAl/vgo
 go 1.27
 
 require (
-	github.com/awnumar/memcall v0.4.0
+	github.com/awnumar/memcall v0.5.0
 	github.com/awnumar/memguard v0.23.0
 	github.com/containerd/errdefs v1.0.0
 	github.com/gofrs/flock v0.13.2
