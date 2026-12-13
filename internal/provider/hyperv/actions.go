@@ -12,6 +12,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/apperr"
 	"github.com/NoobforAl/vgo/internal/box"
 	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/hostcheck"
 	"github.com/NoobforAl/vgo/internal/ui"
 )
 
@@ -24,6 +25,10 @@ type session struct {
 
 	box   *box.Box // the box of a machine that "up" creates
 	files boxFiles
+	// sized says that the computer was checked for room, and smaller holds the
+	// size the user chose instead of the configured one.
+	sized   bool
+	smaller *hostcheck.Size
 	// importing says that the import has begun, and created is the ID of the
 	// machine it made: what a failed "up" takes away again.
 	importing bool

@@ -78,15 +78,14 @@ func checkDisk(ctx context.Context, inv *cli.Invocation, v values, ignore bool) 
 	return nil
 }
 
-// boxCapacity returns the size the disks of the installed box can grow to, or 0
-// if that is not known.
-func boxCapacity(inv *cli.Invocation, v values) (uint64, error) {
+// findBox returns the directory of the installed box, if there is one.
+func findBox(inv *cli.Invocation, v values) (string, bool, error) {
 	home, err := state.NewHome(inv.Platform)
 	if err != nil {
-		return 0, err //nolint:wrapcheck // already names the directory
+		return "", false, err //nolint:wrapcheck // already names the directory
 	}
 	if err = home.Check(); err != nil {
-		return 0, err //nolint:wrapcheck // already names the directory
+		return "", false, err //nolint:wrapcheck // already names the directory
 	}
 	provider := inv.Platform.Getenv("VAGRANT_DEFAULT_PROVIDER")
 	if provider == "" {
@@ -95,9 +94,29 @@ func boxCapacity(inv *cli.Invocation, v values) (uint64, error) {
 	boxes := store.New(store.Options{Home: home, Platform: inv.Platform})
 	found, ok, err := boxes.Find(store.Query{Name: v.BoxName, Providers: []string{provider}, Version: v.BoxVersion})
 	if err != nil || !ok {
-		return 0, err //nolint:wrapcheck // already names the box
+		return "", false, err //nolint:wrapcheck // already names the box
 	}
-	entries, err := os.ReadDir(found.Dir)
+	return found.Dir, true, nil
+}
+
+// installedBox is findBox for what only helps to choose: a box that cannot be
+// looked up is one that is not known.
+func installedBox(inv *cli.Invocation, v values) (string, bool) {
+	dir, ok, err := findBox(inv, v)
+	if err != nil {
+		return "", false // checkDisk reports the same trouble
+	}
+	return dir, ok
+}
+
+// boxCapacity returns the size the disks of the installed box can grow to, or 0
+// if that is not known.
+func boxCapacity(inv *cli.Invocation, v values) (uint64, error) {
+	dir, ok, err := findBox(inv, v)
+	if err != nil || !ok {
+		return 0, err
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return 0, fmt.Errorf("look for the box description: %w", err)
 	}
@@ -106,7 +125,7 @@ func boxCapacity(inv *cli.Invocation, v values) (uint64, error) {
 		if !e.Type().IsRegular() || !strings.EqualFold(filepath.Ext(e.Name()), ".ovf") {
 			continue
 		}
-		n, err := ovfCapacity(filepath.Join(found.Dir, e.Name()))
+		n, err := ovfCapacity(filepath.Join(dir, e.Name()))
 		if err != nil {
 			return 0, err
 		}

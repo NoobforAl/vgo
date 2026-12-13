@@ -57,6 +57,8 @@ type Harness struct {
 
 	// Answers are given to questions, in order, by the next Run.
 	Answers []string
+	// CPUs is how many processors the host has; 0 means that it does not say.
+	CPUs int
 	// NoTTY makes the next runs unable to ask.
 	NoTTY bool
 	// Interrupt is passed on to the commands.
@@ -129,6 +131,7 @@ func (h *Harness) Platform() platform.Platform {
 		UserHomeDir: func() (string, error) { return h.Root, nil },
 		Getwd:       func() (string, error) { return h.Root, nil },
 		DiskFree:    func(string) (uint64, error) { return h.Free, nil },
+		CPUs:        func() int { return h.CPUs },
 	}
 }
 

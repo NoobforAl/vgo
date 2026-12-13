@@ -22,6 +22,7 @@ which is not installed.
 | `(extended) downloads` | Retry, resume, `download` command | `internal/download` | P0 | Implemented | Phase 4 |
 | `(extended) progress` | Progress bar and step counter, can be turned off | `internal/ui` | P1 | Designed | Phases 4 and 5; ADR-025 |
 | `(new) disk space check` | Warn before creating, let the user choose | `internal/box`, `internal/core` | P1 | Partially Implemented | `box add` and `update` in Phase 4; `init` and `up` in Phase 5; ADR-028 |
+| `(new) machine size` | Default size and host check before `up` | `internal/hostcheck` | P1 | Partially Implemented | Phase 13; Hyper-V with a fake host only; no Docker |
 | `(new) plugin create` | Scaffold a Go plugin project | `internal/scaffold` | P1 | Implemented | Phase 10; command, provisioner and synced folder |
 | `(new) Go plugin SDK` | Public interfaces and RPC | `pkg/sdk` | P1 | Partially Implemented | Phase 10; no provider plugins (ADR-037) |
 

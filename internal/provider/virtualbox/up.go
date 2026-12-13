@@ -47,6 +47,7 @@ func (p *provider) upChain() action.Chain {
 	create := action.Chain{
 		p.handleBox(),
 		p.checkDiskSpace(),
+		p.checkResources(),
 		p.customize("pre-import"),
 		p.importBox(),
 		p.matchMAC(),
@@ -75,6 +76,7 @@ func (p *provider) startStopped() action.Chain {
 // starts it.
 func (p *provider) bootChain() action.Chain {
 	return action.Chain{
+		p.checkResources(),
 		p.setName(),
 		p.clearForwardedPorts(),
 		p.checkPorts(true),
@@ -85,6 +87,7 @@ func (p *provider) bootChain() action.Chain {
 		p.forwardPorts(),
 		p.saneDefaults(),
 		p.customize("pre-boot"),
+		p.applySize(),
 		p.boot("Booting VM..."),
 		p.customize("post-boot"),
 		p.waitForMachine(stateStarting, stateRunning, statePaused),
@@ -101,6 +104,7 @@ func (p *provider) bootChain() action.Chain {
 // resumeSaved starts a machine from its saved state.
 func (p *provider) resumeSaved() action.Chain {
 	return action.Chain{
+		p.checkResources(),
 		p.checkPorts(false),
 		p.boot("Resuming suspended VM..."),
 		p.waitForMachine(stateRestoring, stateRunning),

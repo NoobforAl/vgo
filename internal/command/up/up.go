@@ -13,6 +13,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/cli"
 	"github.com/NoobforAl/vgo/internal/command/project"
 	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/hostcheck"
 )
 
 const usage = "Usage: vgo up [options] [name|id]"
@@ -23,9 +24,9 @@ const noMachines = "No machines to bring up. This is usually because all machine
 
 // options is what the command line asked for.
 type options struct {
-	provider                               string
-	parallel, keepOnError, ignoreDiskSpace bool
-	provision                              core.ProvisionRequest
+	provider                                           string
+	parallel, keepOnError, ignoreDiskSpace, ignoreSize bool
+	provision                                          core.ProvisionRequest
 }
 
 // Command returns "vgo up".
@@ -51,6 +52,8 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	provider := fs.String("provider", "", "Back the machine with a specific provider")
 	installProvider := project.Negatable(fs, "install-provider", false, "Install the provider first (not supported yet)")
 	ignoreSpace := fs.Bool("ignore-disk-space", false, "Continue even if the disk looks too small")
+	ignoreSize := fs.Bool("ignore-resource-check", false,
+		"Continue even if memory or CPUs look too few")
 	names, done, err := inv.Parse(fs, usage)
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
@@ -64,7 +67,7 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	}
 	return bringUp(ctx, inv, registry, names, options{
 		provider: *provider, parallel: parallel.Value, keepOnError: !destroyOnError.Value,
-		provision: provision.Request(), ignoreDiskSpace: *ignoreSpace,
+		provision: provision.Request(), ignoreDiskSpace: *ignoreSpace, ignoreSize: *ignoreSize,
 	})
 }
 
@@ -89,11 +92,14 @@ func bringUp(ctx context.Context, inv *cli.Invocation, registry core.Registry, n
 	for _, m := range machines {
 		inv.UI.Info("Bringing machine '" + m.Name() + "' up with '" + m.ProviderName() + "' provider...")
 	}
+	// One for all machines, so that what each takes counts for the next.
+	budget := hostcheck.New(hostcheck.Options{Platform: inv.Platform, Ignore: o.ignoreSize, Interrupt: inv.Interrupt})
 	err = sel.RunBatch(ctx, o.parallel, func(ctx context.Context, m *core.Machine) error {
 		return m.Action(ctx, "up", func(r *action.Run) { //nolint:wrapcheck // already a message for the user
 			core.KeepOnErrorKey.Set(r, o.keepOnError)
 			core.ProvisionKey.Set(r, o.provision)
 			core.IgnoreDiskSpaceKey.Set(r, o.ignoreDiskSpace)
+			core.ResourcesKey.Set(r, budget)
 		})
 	})
 	if err != nil {

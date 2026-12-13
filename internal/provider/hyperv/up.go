@@ -51,6 +51,7 @@ func (p *provider) upChain() action.Chain {
 	create := action.Chain{
 		p.handleBox(),
 		p.checkDiskSpace(),
+		p.checkResources(),
 		p.checkAccess(),
 		p.importBox(),
 	}
@@ -77,6 +78,7 @@ func (p *provider) startStopped() action.Chain {
 // bootChain sets a machine that is off up and starts it.
 func (p *provider) bootChain() action.Chain {
 	return action.Chain{
+		p.checkResources(),
 		p.configure(),
 		p.prepareFolders(),
 		p.boot("Booting VM..."),
@@ -91,6 +93,7 @@ func (p *provider) bootChain() action.Chain {
 // resumeSaved starts a machine from its saved state.
 func (p *provider) resumeSaved() action.Chain {
 	return action.Chain{
+		p.checkResources(),
 		p.boot("Resuming suspended VM..."),
 		p.waitForAddress(),
 		p.waitForMachine(),
@@ -234,6 +237,9 @@ func (p *provider) configure() action.Step {
 			VirtualizationExtensions: h.EnableVirtualizationExtensions.V,
 			VLAN:                     h.VLANID.V, EnhancedSession: h.EnableEnhancedSessionMode.V,
 			Services: []serviceInput{},
+		}
+		if s.smaller != nil {
+			in.Memory, in.Processors = s.smaller.MemoryMB, s.smaller.CPUs
 		}
 		if h.MAC.V != "" {
 			mac, ok := config.NormalMAC(h.MAC.V)

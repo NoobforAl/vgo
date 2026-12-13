@@ -28,6 +28,8 @@ type Info struct {
 	GuestAdditionsVersion string
 	// CfgFile is the settings file of the machine, in its folder.
 	CfgFile string
+	// CPUs and MemoryMB are the size of the machine, 0 if not said.
+	CPUs, MemoryMB int
 	// Controllers are the storage controllers, in the order of VirtualBox.
 	Controllers []Controller
 }
@@ -92,6 +94,10 @@ func ParseInfo(output string) Info {
 		switch {
 		case key == "CfgFile":
 			info.CfgFile = unescape(value)
+		case key == "cpus":
+			info.CPUs, _ = strconv.Atoi(value) // 0 if not a number
+		case key == "memory":
+			info.MemoryMB, _ = strconv.Atoi(value)
 		case key == "name":
 			info.Name = value
 			info.Inaccessible = info.Inaccessible || value == "<inaccessible>"

@@ -51,7 +51,8 @@ var (
 	errRubyTemplate = apperr.New(apperr.CodeUnsupported,
 		"ERB templates are not supported: %{path}\n"+
 			"vgo writes Vagrantfile.hcl, so --template and VAGRANT_DEFAULT_TEMPLATE take\n"+
-			"a Go template with {{.BoxName}}, {{.BoxURL}}, {{.BoxVersion}} and {{quote}}.")
+			"a Go template with {{.BoxName}}, {{.BoxURL}}, {{.BoxVersion}}, {{.Memory}},\n"+
+			"{{.CPUs}} and {{quote}}.")
 	errValue = apperr.New(apperr.CodeInvalidOptions, "%{what} cannot be used: %{reason}.")
 )
 
@@ -72,6 +73,8 @@ type options struct {
 	template        string
 	force, minimal  bool
 	ignoreDiskSpace bool
+	// cpus and memory are what --cpus and --memory say, 0 if not given.
+	cpus, memory int
 }
 
 func run(ctx context.Context, inv *cli.Invocation) (int, error) {
@@ -85,6 +88,8 @@ func run(ctx context.Context, inv *cli.Invocation) (int, error) {
 	fs.StringVar(&o.template, "template", inv.Platform.Getenv("VAGRANT_DEFAULT_TEMPLATE"),
 		"Path to a custom Vagrantfile template")
 	fs.BoolVar(&o.ignoreDiskSpace, "ignore-disk-space", false, "Continue even if the disk looks too small")
+	fs.IntVar(&o.memory, "memory", 0, "Memory of the machine in MB (default 1024, or what the box has if more)")
+	fs.IntVar(&o.cpus, "cpus", 0, "CPUs of the machine (default 1, or what the box has if more)")
 	args, done, err := inv.Parse(fs, usage)
 	if err != nil {
 		return 1, err //nolint:wrapcheck // already a message for the user
@@ -94,6 +99,13 @@ func run(ctx context.Context, inv *cli.Invocation) (int, error) {
 	}
 	if len(args) > 2 || o.output == "" {
 		return 1, cli.ErrInvalidOptions.With("help", usage)
+	}
+	if fs.Changed("memory") && (o.memory < minMemoryMB || o.memory > maxMemoryMB) {
+		return 1, errValue.With("what", "--memory").
+			With("reason", fmt.Sprintf("give a number from %d to %d", minMemoryMB, maxMemoryMB))
+	}
+	if fs.Changed("cpus") && (o.cpus < 1 || o.cpus > maxCPUs) {
+		return 1, errValue.With("what", "--cpus").With("reason", fmt.Sprintf("give a number from 1 to %d", maxCPUs))
 	}
 	o.values.BoxName = "base"
 	if len(args) > 0 {
@@ -140,6 +152,9 @@ func check(inv *cli.Invocation, v values) error {
 
 func create(ctx context.Context, inv *cli.Invocation, o options) error {
 	if o.output == "-" {
+		if err := chooseSize(ctx, inv, &o); err != nil {
+			return err
+		}
 		contents, err := contents(inv, o)
 		if err != nil {
 			return err
@@ -158,6 +173,9 @@ func create(ctx context.Context, inv *cli.Invocation, o options) error {
 	}
 	shadowed, err := refuse(cwd, path, o)
 	if err != nil {
+		return err
+	}
+	if err = chooseSize(ctx, inv, &o); err != nil {
 		return err
 	}
 	text, err := contents(inv, o)
@@ -243,6 +261,15 @@ func contents(inv *cli.Invocation, o options) (string, error) {
 	}
 	if strings.Contains(string(source), "<%") {
 		return "", errRubyTemplate.With("path", path)
+	}
+	// A size that the template leaves out would be lost.
+	for flag, field := range map[string]struct {
+		given int
+		name  string
+	}{"--memory": {o.memory, ".Memory"}, "--cpus": {o.cpus, ".CPUs"}} {
+		if field.given != 0 && !strings.Contains(string(source), field.name) {
+			return "", errValue.With("what", flag).With("reason", "the template does not use {{"+field.name+"}}")
+		}
 	}
 	return render(filepath.Base(path), string(source), o.values)
 }

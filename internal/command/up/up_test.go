@@ -11,6 +11,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/command/project"
 	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/hostcheck"
 	"github.com/NoobforAl/vgo/test/fakes"
 	"github.com/NoobforAl/vgo/test/fakes/harness"
 )
@@ -38,6 +39,35 @@ func TestFlagsReachTheSteps(t *testing.T) {
 	want := fakes.Told{NoProvision: true, KeepOnError: true, IgnoreDiskSpace: true}
 	if got, _ := h.World.Told("default", "up"); got != want {
 		t.Errorf("told %+v, want %+v", got, want)
+	}
+}
+
+func TestResourceCheck(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		args    []string
+		answers []string
+		noTTY   bool
+		made    bool
+	}{
+		{name: "no terminal", noTTY: true},
+		{name: "cancel", answers: []string{""}},
+		{name: "continue", answers: []string{"1"}, made: true},
+		{name: "flag", args: []string{"--ignore-resource-check"}, noTTY: true, made: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := harness.New(t, harness.Single)
+			h.CPUs, h.World.Needs = 2, hostcheck.Size{CPUs: 8}
+			h.Answers, h.NoTTY = tt.answers, tt.noTTY
+			_, err := h.Run(Command(h.Registry), tt.args...)
+			if tt.made != (err == nil) || (!tt.made && !errors.Is(err, hostcheck.ErrResources)) {
+				t.Fatalf("up = %v", err)
+			}
+			if got := len(h.World.Machines()); (got == 1) != tt.made {
+				t.Errorf("%d machines", got)
+			}
+			h.Expect("CPUs: 8 needed, the computer has 2.")
+		})
 	}
 }
 

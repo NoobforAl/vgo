@@ -15,6 +15,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/apperr"
 	"github.com/NoobforAl/vgo/internal/box"
 	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/hostcheck"
 	"github.com/NoobforAl/vgo/internal/provider/virtualbox/driver"
 	"github.com/NoobforAl/vgo/internal/ui"
 )
@@ -28,6 +29,10 @@ type session struct {
 	inPhase bool
 
 	box *box.Box // the box of a machine that "up" creates
+	// sized says that the computer was checked for room, and smaller holds the
+	// size the user chose instead of the machine's own.
+	sized   bool
+	smaller *hostcheck.Size
 	// importing is the name given to the machine being imported, and created
 	// its ID: what a failed "up" takes away again.
 	importing, created string

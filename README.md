@@ -60,6 +60,14 @@ the newest patch release, which has the security fixes.
 folders with the machine or change it (see ADR-034 in
 [docs/DECISIONS.md](docs/DECISIONS.md)).
 
+## Machine size
+
+`vgo init` offers 1 CPU and 1024 MB, or more if the box was made with more, and
+writes it into `Vagrantfile.hcl`. Before `vgo up` starts a machine, vgo checks
+that the computer has that much free. If not, it warns and lets you continue,
+use a smaller size or cancel. Without a terminal it stops; pass
+`--ignore-resource-check` to go on.
+
 ## Plugins
 
 You can write your own commands, provisioners and synced folder types in Go.

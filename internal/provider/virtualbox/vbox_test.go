@@ -27,6 +27,8 @@ type fakeVM struct {
 	// attached maps an adapter to the host-only, bridged or internal name.
 	attached map[int]string
 	shares   []string // the names of the permanent shared folders
+	// memory and cpus are the size of the machine, "" if never set.
+	memory, cpus string
 	// extra is state of the fake commands of a feature.
 	extra map[string][]string
 }
@@ -327,6 +329,12 @@ func (f *fakeVBox) importAppliance(a []string) process.Result {
 func (f *fakeVBox) modify(vm *fakeVM, a []string) {
 	for i := 0; i < len(a); i++ {
 		switch {
+		case a[i] == "--memory":
+			vm.memory = a[i+1]
+			i++
+		case a[i] == "--cpus":
+			vm.cpus = a[i+1]
+			i++
 		case a[i] == "--name":
 			vm.name = a[i+1]
 			i++
@@ -373,6 +381,12 @@ func (f *fakeVBox) modify(vm *fakeVM, a []string) {
 func showInfo(vm *fakeVM) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "name=%q\nVMState=%q\n", vm.name, vm.state)
+	if vm.memory != "" {
+		fmt.Fprintf(&b, "memory=%s\n", vm.memory)
+	}
+	if vm.cpus != "" {
+		fmt.Fprintf(&b, "cpus=%s\n", vm.cpus)
+	}
 	for n := 1; n <= maxAdapters; n++ {
 		kind := vm.nics[n]
 		if kind == "" {

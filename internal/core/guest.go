@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/NoobforAl/vgo/internal/action"
+	"github.com/NoobforAl/vgo/internal/hostcheck"
 )
 
 // GuestCommand is a shell command to run in a guest.
@@ -72,6 +73,9 @@ var (
 	KeepOnErrorKey = action.NewKey[bool]()
 	// IgnoreDiskSpaceKey: go on although the disk looks too small.
 	IgnoreDiskSpaceKey = action.NewKey[bool]()
+	// ResourcesKey: the memory and processors of the computer, shared by the
+	// machines of a run. Without it nothing is checked (ADR-038).
+	ResourcesKey = action.NewKey[*hostcheck.Budget]()
 	// ProvisionKey: what --provision, --no-provision and --provision-with say.
 	ProvisionKey = action.NewKey[ProvisionRequest]()
 )

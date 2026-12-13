@@ -147,6 +147,8 @@ type harness struct {
 	ui      *uitest.Recorder
 	env     map[string]string
 	free    uint64
+	// hostMB is the free memory of the host, which has four processors.
+	hostMB uint64
 
 	clockMu sync.Mutex
 	clock   time.Time
@@ -186,7 +188,7 @@ func newHarness(t *testing.T, vagrantfile string) *harness {
 	t.Helper()
 	dir := tempDir(t)
 	h := &harness{
-		t: t, project: filepath.Join(dir, "my project"), ui: &uitest.Recorder{}, free: 1 << 40,
+		t: t, project: filepath.Join(dir, "my project"), ui: &uitest.Recorder{}, free: 1 << 40, hostMB: 1 << 20,
 		clock: time.Unix(1_700_000_000, 0), listening: map[int]bool{}, interrupt: make(chan struct{}),
 		env: map[string]string{"VGO_HOME": filepath.Join(dir, "home")},
 	}
@@ -225,6 +227,8 @@ func (h *harness) platform() platform.Platform {
 		Getwd:       func() (string, error) { return h.project, nil },
 		DiskFree:    func(string) (uint64, error) { return h.free, nil },
 		IsAdmin:     func() (bool, error) { return false, nil },
+		CPUs:        func() int { return 4 },
+		Memory:      func() (uint64, uint64, error) { return h.hostMB << 20, 1 << 40, nil },
 	}
 }
 

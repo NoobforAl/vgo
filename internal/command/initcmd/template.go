@@ -13,6 +13,7 @@ import (
 // values is what a template is filled with.
 type values struct {
 	BoxName, BoxURL, BoxVersion string
+	CPUs, Memory                int // Memory is in MB
 }
 
 // minimalTemplate is Vagrant's "Vagrantfile.min" in HCL.
@@ -24,6 +25,17 @@ const minimalTemplate = `vm {
 {{- if .BoxURL}}
   box_url = {{quote .BoxURL}}
 {{- end}}
+
+  # The size of the machine. Memory is in megabytes. Before a machine starts,
+  # vgo checks that this computer has room for it.
+  provider "virtualbox" {
+    memory = {{.Memory}}
+    cpus   = {{.CPUs}}
+  }
+  provider "hyperv" {
+    memory = {{.Memory}}
+    cpus   = {{.CPUs}}
+  }
 }
 `
 
@@ -61,11 +73,16 @@ vm {
   #~   disabled = true
   #~ }
 
-  # Settings of the provider. Memory is in megabytes.
-  #~ provider "virtualbox" {
-  #~   memory = 1024
-  #~   cpus   = 2
-  #~ }
+  # The size of the machine. Memory is in megabytes. Before a machine starts,
+  # vgo checks that this computer has room for it.
+  provider "virtualbox" {
+    memory = {{.Memory}}
+    cpus   = {{.CPUs}}
+  }
+  provider "hyperv" {
+    memory = {{.Memory}}
+    cpus   = {{.CPUs}}
+  }
 }
 `
 

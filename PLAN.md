@@ -284,13 +284,16 @@ Deliverables:
   continue anyway; use a smaller size for this run (the project file is not
   changed); or cancel, which is the default.
 - Without a terminal, stop, unless a flag says to go on.
-- VirtualBox and Hyper-V; Docker only where a container has limits.
+- VirtualBox and Hyper-V (ADR-038 says what differs from this list).
 
 Tests: host values faked (enough, too little memory, too few CPUs, several
 machines, no terminal); one real check on this computer.
 Done when: each choice is tested, and a machine that fits gets no question.
 
-- [ ] Not started
+- [x] Code and tests; a refused machine was checked on this computer
+      (2026-12-14)
+- [ ] Hyper-V: only with a fake host
+- [ ] The questions have not been answered at a real terminal
 
 ## Risks
 

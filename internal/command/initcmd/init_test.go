@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -46,6 +47,7 @@ func valid(t *testing.T, h *harness.Harness) *load.Result {
 func TestWritesAFileThatValidates(t *testing.T) {
 	for _, args := range [][]string{nil, {"-m"}} {
 		h := harness.New(t, "")
+		h.NoTTY = true
 		h.OK(Command(), args...)
 		h.Expect("A `Vagrantfile.hcl` has been placed in this directory.", "`vgo up`")
 		loaded := valid(t, h)
@@ -60,7 +62,8 @@ func TestWritesAFileThatValidates(t *testing.T) {
 
 func TestExamplesValidateWhenUncommented(t *testing.T) {
 	h := harness.New(t, "")
-	text, err := render("full", fullTemplate, values{BoxName: "a/b"})
+	h.NoTTY = true
+	text, err := render("full", fullTemplate, values{BoxName: "a/b", CPUs: 1, Memory: 1024})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +88,7 @@ func TestValuesAreTakenLiterally(t *testing.T) {
 		"https://example.com/a.box", `quote"and\slash\n`, "${var}", "%{if}", "a$${b", "%%{", "$$$", "100%", "ünï",
 	} {
 		h := harness.New(t, "")
+		h.NoTTY = true
 		h.OK(Command(), "--box-version", ">= 1.0, < 2", "generic/alpine319", url)
 		vm := valid(t, h).Env.Machines[0].Config.VM
 		if vm.Box.V != "generic/alpine319" || !slices.Equal(vm.BoxURL.V, []string{url}) {
@@ -98,6 +102,7 @@ func TestValuesAreTakenLiterally(t *testing.T) {
 
 func TestBadInput(t *testing.T) {
 	h := harness.New(t, "")
+	h.NoTTY = true
 	for _, args := range [][]string{
 		{""}, {"a\nb"}, {"a", "b", "c"}, {"--box-version", "newest"}, {"--output", ""},
 	} {
@@ -118,6 +123,7 @@ func TestBadInput(t *testing.T) {
 
 func TestExistingFiles(t *testing.T) {
 	h := harness.New(t, "")
+	h.NoTTY = true
 	h.Write("Vagrantfile.hcl", "mine")
 	if _, err := h.Run(Command()); !errors.Is(err, errExists) {
 		t.Errorf("got %v", err)
@@ -130,6 +136,7 @@ func TestExistingFiles(t *testing.T) {
 
 	// A Ruby Vagrantfile would be shadowed by the new file.
 	h = harness.New(t, harness.Single)
+	h.NoTTY = true
 	if _, err := h.Run(Command()); !errors.Is(err, errExists) || !strings.Contains(err.Error(), "`Vagrantfile`") {
 		t.Errorf("got %v", err)
 	}
@@ -137,6 +144,7 @@ func TestExistingFiles(t *testing.T) {
 	h.Expect("Vagrantfile is still there. vgo reads Vagrantfile.hcl and ignores it.")
 
 	h = harness.New(t, harness.Single)
+	h.NoTTY = true
 	h.OK(Command(), "--output", "other.hcl")
 }
 
@@ -144,8 +152,12 @@ func TestOutputToStdout(t *testing.T) {
 	h := harness.New(t, "")
 	h.Free = 0
 	h.OK(Command(), "--output", "-", "-m", "x")
-	if got := h.UI.Text(); got != "vm {\n  box = \"x\"\n}\n" {
+	got := h.UI.Text()
+	if !strings.HasPrefix(got, "vm {\n  box = \"x\"\n\n  # The size") || !strings.Contains(got, "memory = 1024") {
 		t.Errorf("got %q", got)
+	}
+	if len(h.Questions()) != 0 {
+		t.Errorf("asked %q", h.Questions())
 	}
 	entries, err := os.ReadDir(h.Root)
 	if err != nil || len(entries) != 0 {
@@ -155,6 +167,7 @@ func TestOutputToStdout(t *testing.T) {
 
 func TestTemplate(t *testing.T) {
 	h := harness.New(t, "")
+	h.NoTTY = true
 	h.Write("t.tmpl", "vm {\n  box = {{quote .BoxName}}\n  hostname = \"from-template\"\n}\n")
 	h.OK(Command(), "--template", "t.tmpl", "my/box")
 	if vm := valid(t, h).Env.Machines[0].Config.VM; vm.Box.V != "my/box" || vm.Hostname.V != "from-template" {
@@ -181,8 +194,15 @@ func TestTemplate(t *testing.T) {
 // addBox installs a box with one virtual disk of the given size in GiB.
 func addBox(t *testing.T, h *harness.Harness, name, capacity, units string) {
 	t.Helper()
+	addDescribedBox(t, h, name,
+		`<DiskSection><Disk ovf:capacity="`+capacity+`"`+units+` ovf:diskId="d"/></DiskSection>`)
+}
+
+// addDescribedBox installs a box whose OVF file holds the sections.
+func addDescribedBox(t *testing.T, h *harness.Harness, name, sections string) {
+	t.Helper()
 	ovf := `<?xml version="1.0"?><Envelope xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1">` +
-		`<DiskSection><Disk ovf:capacity="` + capacity + `"` + units + ` ovf:diskId="d"/></DiskSection></Envelope>`
+		sections + `</Envelope>`
 	var buf bytes.Buffer
 	zip := gzip.NewWriter(&buf)
 	archive := tar.NewWriter(zip)
@@ -224,6 +244,11 @@ func TestDiskSpace(t *testing.T) {
 			h := harness.New(t, "")
 			addBox(t, h, "local/big", tt.capacity, tt.units)
 			h.Free, h.Answers, h.NoTTY = 100<<30, tt.answers, tt.noTTY
+			if !tt.noTTY {
+				// Enter keeps the memory and the CPUs.
+				h.Answers = append([]string{"", ""}, tt.answers...)
+				tt.asked += 2
+			}
 			code, err := h.Run(Command(), append(tt.args, "local/big")...)
 			_, statErr := os.Stat(filepath.Join(h.Root, "Vagrantfile.hcl"))
 			if written := statErr == nil; written != tt.written {
@@ -246,7 +271,7 @@ func TestDiskSpace(t *testing.T) {
 
 func TestNearlyFullAndUnknownBox(t *testing.T) {
 	h := harness.New(t, "")
-	h.Free = 1 << 30
+	h.Free, h.NoTTY = 1<<30, true
 	h.OK(Command(), "not/installed")
 	h.Expect("is nearly full: 1.0 GiB free")
 	if len(h.Questions()) != 0 {
@@ -263,7 +288,104 @@ func TestMachineFolderOfVirtualBox(t *testing.T) {
 			"vbox list systemproperties": {Stdout: "Other: x\r\nDefault machine folder:          " + folder + "\r\n"},
 		},
 	}
-	h.Free = 1 << 30
+	h.Free, h.NoTTY = 1<<30, true
 	h.OK(Command())
 	h.Expect("the drive of " + folder + " is nearly full")
+}
+
+// sizes returns what the written file gives the machine, and checks that both
+// providers are given the same.
+func sizes(t *testing.T, h *harness.Harness) (memory, cpus string) {
+	t.Helper()
+	vm := valid(t, h).Env.Machines[0].Config.VM
+	for _, c := range vm.VirtualBox.Customizations {
+		switch c.Command[2].Text {
+		case "--memory":
+			memory = c.Command[3].Text
+		case "--cpus":
+			cpus = c.Command[3].Text
+		}
+	}
+	if got := strconv.Itoa(vm.HyperV.Memory.V) + " " + strconv.Itoa(vm.HyperV.CPUs.V); got != memory+" "+cpus {
+		t.Errorf("hyperv has %s, virtualbox %s %s", got, memory, cpus)
+	}
+	return memory, cpus
+}
+
+func TestSize(t *testing.T) {
+	hardware := func(cpus, memory int) string {
+		item := func(kind, n int) string {
+			return "<Item><ResourceType>" + strconv.Itoa(kind) + "</ResourceType><VirtualQuantity>" +
+				strconv.Itoa(n) + "</VirtualQuantity></Item>"
+		}
+		return "<VirtualSystem><VirtualHardwareSection>" + item(3, cpus) + item(4, memory) +
+			"</VirtualHardwareSection></VirtualSystem>"
+	}
+	for _, tt := range []struct {
+		name         string
+		box          string // the sections of an installed box, or none
+		answers      []string
+		args         []string
+		noTTY        bool
+		memory, cpus string
+		asked        int
+	}{
+		{name: "no terminal", noTTY: true, memory: "1024", cpus: "1"},
+		{name: "enter keeps", answers: []string{"", ""}, memory: "1024", cpus: "1", asked: 2},
+		{name: "typed", answers: []string{"4096", "2"}, memory: "4096", cpus: "2", asked: 2},
+		{name: "asked again", answers: []string{"much", "64", "512", "0", "3"}, memory: "512", cpus: "3", asked: 5},
+		{name: "flags", args: []string{"--memory", "2048", "--cpus", "4"}, memory: "2048", cpus: "4"},
+		{name: "one flag", args: []string{"--cpus", "4"}, answers: []string{""}, memory: "1024", cpus: "4", asked: 1},
+		{name: "a bigger box", box: hardware(2, 2048), noTTY: true, memory: "2048", cpus: "2"},
+		{name: "a smaller box", box: hardware(1, 256), noTTY: true, memory: "1024", cpus: "1"},
+		{name: "flags win over the box", box: hardware(2, 2048), noTTY: true,
+			args: []string{"--memory", "512", "--cpus", "1"}, memory: "512", cpus: "1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := harness.New(t, "")
+			name := "not/installed"
+			if tt.box != "" {
+				name = "local/sized"
+				addDescribedBox(t, h, name, tt.box)
+			}
+			h.Answers, h.NoTTY = tt.answers, tt.noTTY
+			h.OK(Command(), append(tt.args, name)...)
+			// Before sizes runs another command.
+			if got := h.Questions(); len(got) != tt.asked {
+				t.Errorf("asked %q", got)
+			}
+			if memory, cpus := sizes(t, h); memory != tt.memory || cpus != tt.cpus {
+				t.Errorf("memory %s, cpus %s", memory, cpus)
+			}
+		})
+	}
+}
+
+func TestSizeRefused(t *testing.T) {
+	h := harness.New(t, "")
+	h.Answers = []string{"a", "b", "c"}
+	if _, err := h.Run(Command()); !errors.Is(err, errValue) {
+		t.Errorf("three bad answers: %v", err)
+	}
+	h.NoTTY = true
+	h.Write("plain.tmpl", "vm {\n  box = {{quote .BoxName}}\n}\n")
+	for _, args := range [][]string{
+		{"--memory", "0"}, {"--memory", "64"}, {"--cpus", "0"}, {"--cpus", "-1"},
+		// The template would lose what the flag says.
+		{"--template", "plain.tmpl", "--memory", "2048"},
+		{"--template", "plain.tmpl", "--cpus", "2"},
+	} {
+		if _, err := h.Run(Command(), args...); !errors.Is(err, errValue) {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(h.Root, "Vagrantfile.hcl")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a file was written: %v", err)
+	}
+
+	h.Write("sized.tmpl", "vm {\n  box = \"b\"\n  provider \"hyperv\" {\n    memory = {{.Memory}}\n  }\n}\n")
+	h.OK(Command(), "--template", "sized.tmpl", "--memory", "2048")
+	if got := valid(t, h).Env.Machines[0].Config.VM.HyperV.Memory.V; got != 2048 {
+		t.Errorf("memory %d", got)
+	}
 }

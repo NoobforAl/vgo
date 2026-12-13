@@ -580,6 +580,35 @@ Alternatives: `hashicorp/go-plugin` (mature, but large); the Go `plugin` package
 Consequences: plugins written for vgo do not work in Vagrant and Ruby plugins do
 not work in vgo. The protocol has a version, and vgo refuses another one.
 
+## ADR-038 Machine size and host check (Accepted: requested)
+
+Context: a machine can ask for more memory or processors than the computer has.
+You asked for a default size and for a warning with choices.
+
+Decision:
+
+- `vgo init` gives a new project 1 CPU and 1024 MB, or what the installed box
+  was made with if that is more. At a terminal it asks (Enter keeps the value);
+  `--memory` and `--cpus` set it without asking. The values are written for the
+  virtualbox and hyperv providers, where they can be seen and changed.
+- Before `up` makes or starts a machine, vgo compares the memory the machine
+  needs, with that of the machines started before it in the same run, against
+  the free memory, and the processors of each machine against those of the
+  computer. Processors are not added up: several machines sharing them is normal.
+- When it is short: continue, use a smaller size, or cancel (the default).
+  Without a terminal vgo stops unless `--ignore-resource-check` is given. A saved
+  machine cannot be made smaller; a running or paused one is not checked.
+- The smaller size does not change the project file. A size the project gives is
+  applied again at the next `up`; a size that came with the box stays smaller.
+- macOS does not say how much memory is free, so the total is used there.
+- Hyper-V: only a size the project gives is checked, because the size of a box
+  is not read. Docker is not checked: its limits are not reservations.
+- `reload` and `resume` do not check.
+
+Consequences: `vgo init` differs from `vagrant init`, and a box that is not
+downloaded yet at `init` gets 1024 MB even if it was made with more. `up` then
+says so.
+
 ## Open questions
 
 1. The pasted spec stops partway through D1. Is there a D2 or later?

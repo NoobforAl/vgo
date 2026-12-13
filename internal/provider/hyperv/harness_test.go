@@ -593,6 +593,8 @@ func (h *harness) platform() platform.Platform {
 		Getwd:       func() (string, error) { return h.project, nil },
 		DiskFree:    func(string) (uint64, error) { return h.free, nil },
 		IsAdmin:     func() (bool, error) { return false, nil },
+		CPUs:        func() int { return 4 },
+		Memory:      func() (uint64, uint64, error) { return 4096 << 20, 8192 << 20, nil },
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/hostcheck"
 )
 
 // The states of a fake machine besides core.StateNotCreated.
@@ -95,6 +96,10 @@ type World struct {
 	changes map[string]int
 	told    map[faultKey]Told // by machine name and action
 	sshInfo *core.SSHInfo
+
+	// Needs is what a fake machine takes of the host, which "up" is checked
+	// for before the machine is made. Set it before a run.
+	Needs hostcheck.Size
 
 	snapshots map[string][]string // by ID, in the order taken
 	ports     []core.ForwardedPort
@@ -495,6 +500,11 @@ func (s *middleware) Call(ctx context.Context, r *action.Run, next action.Next) 
 		return errors.New("fake step: the run has no machine")
 	}
 	s.told = s.world.tell(m.Name(), r)
+	if budget, ok := core.ResourcesKey.Get(r); ok && s.id == StepImport {
+		if _, err := budget.Admit(ctx, m.UI(), s.world.Needs, false); err != nil {
+			return err //nolint:wrapcheck // already a message for the user
+		}
+	}
 	if s.do != nil {
 		var err error
 		if s.undo, err = s.do(ctx, m); err != nil {

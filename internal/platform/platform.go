@@ -19,6 +19,11 @@ type Platform struct {
 	DiskFree func(path string) (uint64, error)
 	// IsAdmin reports whether the process has administrator or root rights.
 	IsAdmin func() (bool, error)
+	// CPUs returns the number of logical processors.
+	CPUs func() int
+	// Memory returns the physical memory in bytes: all of it, and what is
+	// free for new programs. available is 0 where the system does not say.
+	Memory func() (available, total uint64, err error)
 }
 
 // Host returns the real platform.
@@ -31,6 +36,8 @@ func Host() Platform {
 		Getwd:       os.Getwd,
 		DiskFree:    diskFree,
 		IsAdmin:     isAdmin,
+		CPUs:        runtime.NumCPU,
+		Memory:      memory,
 	}
 }
 
