@@ -41,8 +41,13 @@ The Docker library also builds in, at the versions in `go.mod`:
 `Microsoft/go-winio` and `felixge/httpsnoop` (MIT); `containerd/errdefs/pkg`,
 `distribution/reference`, `docker/go-connections`, `docker/go-units`,
 `go-logr/logr`, `go-logr/stdr`, `moby/docker-image-spec`,
-`opencontainers/go-digest`, `opencontainers/image-spec` and the OpenTelemetry
-modules (Apache-2.0). Advisories for them are checked by `govulncheck` in CI.
+`opencontainers/go-digest`, `opencontainers/image-spec`, the OpenTelemetry
+modules (Apache-2.0) and `cespare/xxhash` (MIT). Advisories for them are checked
+by `govulncheck` in CI.
+
+The OpenTelemetry modules are at v1.47.0, not the v1.35.0 that the Docker
+library asks for: `govulncheck` reported GO-2026-6974 (2026-12-14). This brought
+`go-logr/logr` to v1.4.4 and added `cespare/xxhash` v2.3.0.
 
 ## Considered and not proposed
 

@@ -71,9 +71,16 @@ func TestUpCreatesWhatIsConfigured(t *testing.T) {
 		t.Errorf("exposed = %q", exposed)
 	}
 	project := m.ProjectDir()
+	// A synced folder is followed to where it really is, as for the other
+	// providers, and docker.volumes are passed as written. The temporary
+	// directory can be behind a link or have a short name.
+	followed, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		t.Fatal(err)
+	}
 	binds := []string{
-		filepath.Join(project, "extra") + ":/extra:ro",
-		project + ":/vagrant",
+		filepath.Join(followed, "extra") + ":/extra:ro",
+		followed + ":/vagrant",
 		"cache:/cache",
 		filepath.Join(project, "data") + ":/data:ro",
 	}
