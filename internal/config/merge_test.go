@@ -368,10 +368,7 @@ func TestProviderMerge(t *testing.T) {
 	if got := strings.Join(vm.ProviderOrder, " "); got != "hyperv virtualbox vmware docker" {
 		t.Errorf("order = %q", got)
 	}
-	if len(vm.Unchecked["docker"]) != 1 {
-		t.Errorf("unchecked = %v", vm.Unchecked)
-	}
-	for _, text := range []string{`"vmware" is not supported`, `provider "docker" are not checked`} {
+	for _, text := range []string{`"vmware" is not supported`} {
 		if !contains(env.Warnings, source.Warning, text) {
 			t.Errorf("no warning %q in %v", text, env.Warnings)
 		}

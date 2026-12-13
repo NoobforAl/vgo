@@ -497,6 +497,54 @@ that a restored snapshot left detached. Neither disks nor cloud-init need
 `VGO_DOTFILE_PATH` inside its folder, does not keep that state directory out of
 `rsync` folders synced during the boot. `vgo rsync` and `rsync-auto` do.
 
+## ADR-036 Docker and Hyper-V providers
+
+Status: Accepted.
+
+Both:
+
+- A downloaded box must not reach this computer through them. All `docker`
+  settings in a box Vagrantfile are ignored, with a warning. A box may not set
+  `hyperv.auto_start_action`, `enable_enhanced_session_mode` or
+  `vm_integration_services`. Folders and provisioners of a box still work as in
+  Vagrant (ADR-034).
+
+Docker, where vgo differs from Vagrant:
+
+- Images are built by the Engine's classic builder. `docker build` is used only
+  with `build_args`, and `docker create` only with `create_args`.
+- The image is built again each time a container is made; `reload` builds before
+  it removes the old container.
+- A changed configuration of an existing container gives a warning.
+- Each machine has a random owner label. vgo changes or removes only a container
+  that carries it, and only networks and images vgo labelled. It does not forget
+  a machine because the current Docker context points at another engine.
+- Private networks are IPv4 and are named `vgo_network[_<subnet>]`.
+- Not supported: Compose, a Docker host VM, `link`, `git_repo`, registry login
+  (the library does not read the CLI's credentials), public networks, synced
+  folder types other than `docker`, disks, cloud-init, `suspend`, `snapshot`,
+  `package`.
+- `docker-exec` and `docker-run` pass on the status of the program, and exit 1 if
+  it ran on no machine. A machine of another provider is skipped. A terminal in
+  the container is not resized.
+- `docker-run` holds the lock of the machine while the program runs.
+
+Hyper-V, where vgo differs from Vagrant:
+
+- `suspend` saves the machine to disk (`Save-VM`) instead of pausing it.
+- No question about the switch: `bridge`, else the only switch, else the Default
+  Switch, else an error. vgo creates and changes no switch.
+- Only boxes with a `.vmcx` file. Import removes the DVD, floppy, serial pipe,
+  network connections, Fibre Channel and graphics adapters of the box machine,
+  and refuses physical or differencing disks, disks outside the box and assigned
+  devices.
+- Synced folders are `rsync` only; SMB is not implemented and vgo asks for no
+  password. `package` is not supported.
+- Values from a project reach PowerShell as JSON on standard input, never as
+  script text.
+- Limit: a `.vmcx` that names a network share may make Windows contact it while
+  it is read, before vgo can strip it. Vagrant has the same exposure.
+
 ## Open questions
 
 1. The pasted spec stops partway through D1. Is there a D2 or later?

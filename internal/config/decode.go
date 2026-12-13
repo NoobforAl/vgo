@@ -59,7 +59,8 @@ type fragment struct {
 	subs      map[string]*subMachine
 	providers []string // in order of first mention
 	vbox      []*VirtualBox
-	unchecked map[string][]source.Node // settings of providers not checked yet
+	docker    []*Docker
+	hyperv    []*HyperV
 	overrides map[string][]*fragment
 }
 
@@ -73,7 +74,6 @@ type subMachine struct {
 func newFragment() *fragment {
 	return &fragment{
 		subs:      map[string]*subMachine{},
-		unchecked: map[string][]source.Node{},
 		overrides: map[string][]*fragment{},
 	}
 }
@@ -105,9 +105,8 @@ func (f *fragment) merge(src *fragment) {
 		f.mention(p)
 	}
 	f.vbox = append(f.vbox, src.vbox...)
-	for name, nodes := range src.unchecked {
-		f.unchecked[name] = append(f.unchecked[name], nodes...)
-	}
+	f.docker = append(f.docker, src.docker...)
+	f.hyperv = append(f.hyperv, src.hyperv...)
 	for name, blocks := range src.overrides {
 		f.overrides[name] = append(f.overrides[name], blocks...)
 	}

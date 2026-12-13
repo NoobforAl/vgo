@@ -276,7 +276,8 @@ func TestValidateProvider(t *testing.T) {
 		t.Errorf("ignored: %v", got)
 	}
 
-	docker := resolve(t, Options{Provider: "docker", Root: opts.Root}, project(bad))
+	docker := resolve(t, Options{Provider: "docker", Root: opts.Root}, project(bad,
+		with(call("vm.provider", args(str("docker"))), assignment("image", str("alpine")))))
 	if got := docker.Validate(); len(got) != 0 {
 		t.Errorf("docker needs no box and checks no virtualbox settings: %v", got)
 	}

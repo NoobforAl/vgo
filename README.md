@@ -4,8 +4,10 @@ A personal project: HashiCorp Vagrant reimplemented in Go.
 
 **Status: early.** vgo runs Linux boxes on VirtualBox, with private and public
 networks, shared folders, extra disks, cloud-init, snapshots and `shell` and
-`file` provisioners. Only Alpine has been tried on a real machine. NFS and SMB
-folders are not supported.
+`file` provisioners, and containers on Docker. Only Alpine has been tried on a
+real machine. NFS and SMB folders are not supported.
+
+There is also a Hyper-V provider, but **it has never run against real Hyper-V**.
 
 - `init`, `up`, `status`, `ssh`, `ssh-config`, `halt`, `destroy`, `provider`
 - `reload`, `suspend`, `resume`, `snapshot`, `port`, `global-status`; most also
@@ -13,6 +15,7 @@ folders are not supported.
 - `package`: makes a box from a machine. **The box can hold the private key of
   the machine**, so share it with care
 - `provision`, `upload`, `rsync`, `rsync-auto`
+- `docker-exec`, `docker-logs`, `docker-run`
 - `box add|list|outdated|prune|remove|repackage|update`
 - `download list|resume|clean`: stopped downloads continue where they were
 - `validate`: reads `Vagrantfile.hcl` and simple Ruby `Vagrantfile`s

@@ -62,8 +62,8 @@ which is not installed.
 | Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
 |---|---|---|---|---|---|
 | `providers/virtualbox` | VirtualBox lifecycle, network, disks, snapshots | `internal/provider/virtualbox` | P0 | Partially Implemented | Phases 5 to 7; no linked clones; ADR-032, ADR-033, ADR-035 |
-| `providers/docker` | Containers as machines | `internal/provider/docker` | P1 | Planned | Phase 8 |
-| `providers/hyperv` | Hyper-V through PowerShell | `internal/provider/hyperv` | P1 | Planned | Phase 8 |
+| `providers/docker` | Containers as machines | `internal/provider/docker` | P1 | Implemented | Real Docker: build, SSH, folders, static network. No Compose or host VM (ADR-036) |
+| `providers/hyperv` | Hyper-V through PowerShell | `internal/provider/hyperv` | P1 | Partially Implemented | **Never run against real Hyper-V**; fake host only. rsync folders, no `package` (ADR-036) |
 | `communicators/ssh` | Default communicator, key insertion | `internal/communicator/ssh` | P0 | Implemented | Phase 5; not supported: `ssh.config`, `verify_host_key = :always`, key passphrases |
 | `communicators/none` | Always-ready stub | `internal/provider/virtualbox` | P2 | Implemented | Phase 7; refuses guest work instead of pretending (ADR-035) |
 | `communicators/winrm` | Windows remoting | `internal/communicator/winrm` | P2 | Planned | Phase 9 |
@@ -107,7 +107,7 @@ which is not installed.
 | `commands/autocomplete` | Install shell completion | `internal/command/autocomplete` | P3 | Planned | Phase 12 |
 | `commands/cloud` | Hosted service | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |
 | `commands/login` | Alias of cloud auth login | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |
-| `providers/docker (commands)` | docker-exec, docker-logs, docker-run | `internal/command/docker` | P2 | Planned | Phase 8 |
+| `providers/docker (commands)` | docker-exec, docker-logs, docker-run | `internal/command/docker{exec,logs,run}` | P2 | Implemented | No terminal resizing |
 | `synced_folders/rsync (commands)` | rsync, rsync-auto | `internal/command/rsync` | P2 | Partially Implemented | Phase 6; not run against a real rsync; no `--no-poll` |
 
 ## Guests

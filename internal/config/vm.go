@@ -57,9 +57,9 @@ type VM struct {
 	ProviderOrder []string
 	// VirtualBox is never nil after Resolve.
 	VirtualBox *VirtualBox
-	// Unchecked keeps the settings of the hyperv and docker providers, which
-	// are not checked yet.
-	Unchecked map[string][]source.Node
+	// Docker and HyperV are never nil after Resolve.
+	Docker *Docker
+	HyperV *HyperV
 }
 
 var vmFields = fields[VM]{
@@ -151,8 +151,9 @@ func (f *fragment) finalize(env *Environment) *Config {
 	}
 
 	v.ProviderOrder = f.providers
-	v.Unchecked = f.unchecked
 	v.VirtualBox = compileVirtualBox(f.vbox)
+	v.Docker = compileDocker(f.docker)
+	v.HyperV = compileHyperV(f.hyperv)
 
 	cfg.SSH.finalize()
 	cfg.Vagrant.finalize()
@@ -239,6 +240,10 @@ func (c *checker) vm(v *VM) {
 		c.warnf(source.Pos{}, "the provider settings were not validated")
 	case c.env.provider == "virtualbox":
 		c.virtualBox(v)
+	case c.env.provider == "docker":
+		c.docker(v)
+	case c.env.provider == "hyperv":
+		c.hyperV(v)
 	}
 	c.provisioners(v.Provisioners)
 }

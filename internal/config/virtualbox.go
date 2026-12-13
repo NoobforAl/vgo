@@ -82,13 +82,20 @@ func (d *decoder) provider(f *fragment, c source.Call, where place) {
 		}
 		return
 	}
-	if name == "virtualbox" {
+	switch {
+	case name == "virtualbox":
 		f.vbox = append(f.vbox, d.virtualBox(c.Block.Body))
-	} else if len(c.Block.Body) > 0 {
-		f.unchecked[name] = append(f.unchecked[name], c.Block.Body...)
-		if where != inBox {
-			d.warnf(c.Pos, "the settings of provider %q are not checked yet", name)
+	case name == "hyperv":
+		f.hyperv = append(f.hyperv, d.hyperV(c.Block.Body))
+	case d.fromBox:
+		// A box is downloaded from others. Settings of docker could hand a
+		// container this computer: volumes, privileged, create_args.
+		if len(c.Block.Body) > 0 {
+			d.warnf(c.Pos, "the docker settings of a box Vagrantfile are ignored, because they act on this computer")
 		}
+		return
+	default:
+		f.docker = append(f.docker, d.docker(c.Block.Body))
 	}
 	if !c.Block.HasOverride {
 		return

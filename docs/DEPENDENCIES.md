@@ -24,7 +24,7 @@ from OSV for the listed version.
 | `golang.org/x/crypto` | v0.61.0 | BSD-3-Clause | 1.26.0 | 2026-12-11 | 5 | SSH client and keys. No stdlib equivalent. |
 | `github.com/awnumar/memguard` | v0.23.0 | Apache-2.0 | 1.23.1 | 2025-08-27 (release) | 5 | Keep private keys out of dumps and swap (ADR-026, which lists the limits). Brings `memcall` (Apache-2.0). A web search found no advisory; `govulncheck` has not checked it. |
 | `github.com/pkg/sftp` | v1.13.13 | BSD-2-Clause | 1.25.0 | 2026-12-10 | 6 | File upload over SSH. Confirm in Phase 6 whether SCP behaviour must be matched instead. |
-| `github.com/moby/moby/client` | v0.6.4 | Apache-2.0 | 1.25 | 2026-12-10 (release) | 8 | Docker Engine API (ADR-030). Brings `moby/moby/api` v1.57.1 and about a dozen other modules. Not yet scanned for advisories. |
+| `github.com/moby/moby/client` | v0.6.4 | Apache-2.0 | 1.25 | 2026-12-10 (release) | 8 | Docker Engine API (ADR-030). Brings `moby/moby/api` v1.57.1, `containerd/errdefs` v1.0.0 (both used directly) and the modules listed below. |
 | `github.com/masterzen/winrm` | v0.0.0-20261203182748-da935e8e1142 | Apache-2.0 | 1.24.0 | 2026-12-03 | 9 | WinRM client. **Has no tagged release**, so pin the commit. |
 | `github.com/hashicorp/go-plugin` | v1.8.0 | MPL-2.0 | 1.24 | 2026-11-22 | 10 | Out-of-process plugins. Brings in gRPC; re-evaluate its size before adopting. |
 
@@ -36,6 +36,13 @@ in `agext/levenshtein` v1.2.3 (Apache-2.0), `apparentlymart/go-textseg` v17.0.1
 (MIT), `mitchellh/go-wordwrap` v1.0.1 (MIT) and `golang.org/x/text` v0.45.0
 (BSD-3-Clause). **`govulncheck` has not passed for any of these**: the database
 answered `403 Forbidden`, so the rule below is not met yet.
+
+The Docker library also builds in, at the versions in `go.mod`:
+`Microsoft/go-winio` and `felixge/httpsnoop` (MIT); `containerd/errdefs/pkg`,
+`distribution/reference`, `docker/go-connections`, `docker/go-units`,
+`go-logr/logr`, `go-logr/stdr`, `moby/docker-image-spec`,
+`opencontainers/go-digest`, `opencontainers/image-spec` and the OpenTelemetry
+modules (Apache-2.0). Advisories for them are checked by `govulncheck` in CI.
 
 ## Considered and not proposed
 

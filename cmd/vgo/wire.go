@@ -7,6 +7,9 @@ import (
 	"github.com/NoobforAl/vgo/internal/box"
 	"github.com/NoobforAl/vgo/internal/cli"
 	"github.com/NoobforAl/vgo/internal/command/destroy"
+	"github.com/NoobforAl/vgo/internal/command/dockerexec"
+	"github.com/NoobforAl/vgo/internal/command/dockerlogs"
+	"github.com/NoobforAl/vgo/internal/command/dockerrun"
 	"github.com/NoobforAl/vgo/internal/command/globalstatus"
 	"github.com/NoobforAl/vgo/internal/command/halt"
 	"github.com/NoobforAl/vgo/internal/command/initcmd"
@@ -26,12 +29,15 @@ import (
 	"github.com/NoobforAl/vgo/internal/command/up"
 	"github.com/NoobforAl/vgo/internal/command/upload"
 	"github.com/NoobforAl/vgo/internal/communicator/ssh"
+	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/download"
 	"github.com/NoobforAl/vgo/internal/guest"
 	"github.com/NoobforAl/vgo/internal/keys"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/plugin"
 	"github.com/NoobforAl/vgo/internal/process"
+	"github.com/NoobforAl/vgo/internal/provider/docker"
+	"github.com/NoobforAl/vgo/internal/provider/hyperv"
 	"github.com/NoobforAl/vgo/internal/provider/virtualbox"
 	"github.com/NoobforAl/vgo/internal/provision"
 	"github.com/NoobforAl/vgo/internal/secrets"
@@ -57,22 +63,31 @@ func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Pr
 		Progress: progress,
 		Notify:   warn,
 	})
-	err = r.RegisterProvider(virtualbox.Descriptor(virtualbox.Options{
-		Platform:     host,
-		Runner:       process.Exec{},
-		Home:         home,
-		Boxes:        box.New(box.Options{Home: home, Platform: host, Fetcher: manager, Progress: progress}),
-		Progress:     progress,
-		Scrubber:     scrubber,
-		Connect:      ssh.Connect,
-		DetectGuest:  guest.Detect,
-		SecureAccess: ssh.SecureAccess,
-		InsecureKeys: func() ([]string, error) { return keys.Insecure(home) },
-		Folders:      syncedfolder.New(syncedfolder.Options{Platform: host, Runner: process.Exec{}}),
-		Provisioning: provision.New(provision.Options{Platform: host, Fetcher: manager, Scrubber: scrubber}),
-	}))
-	if err != nil {
-		return nil, fmt.Errorf("register the providers: %w", err)
+	boxes := box.New(box.Options{Home: home, Platform: host, Fetcher: manager, Progress: progress})
+	insecureKeys := func() ([]string, error) { return keys.Insecure(home) }
+	folders := syncedfolder.New(syncedfolder.Options{Platform: host, Runner: process.Exec{}})
+	provisioning := provision.New(provision.Options{Platform: host, Fetcher: manager, Scrubber: scrubber})
+
+	for _, d := range []core.ProviderDescriptor{
+		virtualbox.Descriptor(virtualbox.Options{
+			Platform: host, Runner: process.Exec{}, Home: home, Boxes: boxes, Progress: progress, Scrubber: scrubber,
+			Connect: ssh.Connect, DetectGuest: guest.Detect, SecureAccess: ssh.SecureAccess,
+			InsecureKeys: insecureKeys, Folders: folders, Provisioning: provisioning,
+		}),
+		docker.Descriptor(docker.Options{
+			Platform: host, Runner: process.Exec{}, Home: home, Progress: progress, Scrubber: scrubber,
+			Connect: ssh.Connect, DetectGuest: guest.Detect, SecureAccess: ssh.SecureAccess,
+			InsecureKeys: insecureKeys, Provisioning: provisioning,
+		}),
+		hyperv.Descriptor(hyperv.Options{
+			Platform: host, Runner: process.Exec{}, Home: home, Boxes: boxes, Progress: progress,
+			Connect: ssh.Connect, DetectGuest: guest.Detect, SecureAccess: ssh.SecureAccess,
+			InsecureKeys: insecureKeys, Folders: folders, Provisioning: provisioning,
+		}),
+	} {
+		if err := r.RegisterProvider(d); err != nil {
+			return nil, fmt.Errorf("register the providers: %w", err)
+		}
 	}
 	return r, nil
 }
@@ -86,5 +101,6 @@ func machineCommands(r *plugin.Registry) []cli.Command {
 		rsync.Command(r, ssh.Connect, guest.Detect), rsyncauto.Command(r, ssh.Connect, guest.Detect),
 		reload.Command(r), suspend.Command(r), resume.Command(r), snapshot.Command(r),
 		port.Command(r), globalstatus.Command(r), packagecmd.Command(r),
+		dockerexec.Command(r), dockerlogs.Command(r), dockerrun.Command(r),
 	}
 }

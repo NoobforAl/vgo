@@ -212,7 +212,15 @@ administrator rights.
 Done when: lifecycle integration tests pass for both, or an untested one is
 reported as untested.
 
-- [ ] Not started
+- [x] Docker provider and `docker-exec|logs|run`; differences are in ADR-036.
+      Integration tests (SSH, image, args, parallel `up`) passed on this
+      machine (Docker 29.10.1, 2026-12-13); `-race` passes on Linux
+- [x] Hyper-V provider with embedded scripts, tested with a fake host
+- [x] VirtualBox integration tests still pass (2026-12-13)
+- [ ] **Hyper-V has never run against real Hyper-V** (needs administrator)
+- [ ] Never run for real with Docker: `expose`, `privileged`, `auto_correct`,
+      `pull`, DHCP networks, interactive or TTY exec, detached run, followed logs,
+      a remote engine, Ctrl-C during `up`
 
 ## Phase 9: Windows guests, triggers, push, other provisioners
 
