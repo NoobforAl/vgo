@@ -1,6 +1,7 @@
-// Package pluginproto is how vgo and a plugin talk: JSON messages, one per line,
-// over the standard input and output of the plugin. Either side may call the
-// other, also while a call of the other is being answered.
+// Package pluginproto is how vgo and a plugin talk: JSON-RPC 2.0, one message
+// per line, over the standard input and output of the plugin. Either side may
+// call the other, also while a call of the other is being answered. The
+// messages and their answers are handled by github.com/sourcegraph/jsonrpc2.
 package pluginproto
 
 import (
@@ -11,7 +12,10 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/sourcegraph/jsonrpc2"
 )
 
 // maxMessage bounds one line, so that a broken peer cannot take all the memory.
@@ -20,12 +24,13 @@ const maxMessage = 16 << 20
 // cancelGrace is how long a cancelled call waits for the other side to end it.
 const cancelGrace = 5 * time.Second
 
-// The kinds of message.
-const (
-	kindCall   = "call"
-	kindReply  = "reply"
-	kindCancel = "cancel"
-)
+// methodCancel tells the other side to stop answering a call, as the Language
+// Server Protocol does over JSON-RPC.
+const methodCancel = "$/cancelRequest"
+
+type cancelParams struct {
+	ID jsonrpc2.ID `json:"id"`
+}
 
 // ErrClosed reports that the other side is gone.
 var ErrClosed = errors.New("the plugin connection is closed")
@@ -35,29 +40,22 @@ type RemoteError struct{ Message string }
 
 func (e *RemoteError) Error() string { return e.Message }
 
-type message struct {
-	ID     uint64          `json:"id"`
-	Kind   string          `json:"kind"`
-	Method string          `json:"method,omitempty"`
-	Data   json.RawMessage `json:"data,omitempty"`
-	Error  string          `json:"error,omitempty"`
-}
-
 // Handler answers the calls of the other side. It may run in several goroutines.
 type Handler func(ctx context.Context, method string, params json.RawMessage) (any, error)
 
 // Peer is one end of a connection.
 type Peer struct {
 	handler Handler
+	conn    *jsonrpc2.Conn
+	next    atomic.Uint64
 
-	writing sync.Mutex
-	w       io.Writer
+	// base is the context the handlers' own come from.
+	base      context.Context //nolint:containedctx // handlers start after NewPeer returns
+	cancelAll context.CancelFunc
 
 	mu      sync.Mutex
-	next    uint64
-	pending map[uint64]chan message
-	running map[uint64]context.CancelFunc
-	err     error // why the connection ended
+	running map[jsonrpc2.ID]context.CancelFunc
+	broken  error // why reading stopped
 	done    chan struct{}
 	grace   time.Duration
 
@@ -68,16 +66,92 @@ type Peer struct {
 // comes from ctx, and ends also when the caller cancels its call or the
 // connection closes.
 func NewPeer(ctx context.Context, r io.Reader, w io.Writer, handler Handler) *Peer {
+	base, cancelAll := context.WithCancel(ctx)
 	p := &Peer{
+		base: base, cancelAll: cancelAll,
 		handler: handler,
-		w:       w,
-		pending: make(map[uint64]chan message),
-		running: make(map[uint64]context.CancelFunc),
+		running: make(map[jsonrpc2.ID]context.CancelFunc),
 		done:    make(chan struct{}),
 		grace:   cancelGrace,
 	}
-	go p.read(ctx, r)
+	stream := jsonrpc2.NewBufferedStream(pipes{r, w}, codec{p})
+	// What goes wrong is reported by Err and by the calls, not logged.
+	p.conn = jsonrpc2.NewConn(base, stream, p, jsonrpc2.SetLogger(quiet{}))
+	go func() {
+		<-p.conn.DisconnectNotify()
+		p.cancelAll()
+		close(p.done)
+	}()
 	return p
+}
+
+// quiet drops what the library would log.
+type quiet struct{}
+
+// Printf does nothing.
+func (quiet) Printf(string, ...any) {}
+
+// pipes are the two directions of a connection. Who made them closes them.
+type pipes struct {
+	io.Reader
+	io.Writer
+}
+
+// Close does nothing.
+func (pipes) Close() error { return nil }
+
+// codec writes one message per line and bounds what is read.
+type codec struct{ p *Peer }
+
+// WriteObject writes a message and ends its line.
+func (codec) WriteObject(w io.Writer, message any) error {
+	line, err := json.Marshal(message)
+	if err != nil {
+		return fmt.Errorf("encode a message: %w", err)
+	}
+	if len(line) >= maxMessage {
+		return fmt.Errorf("the message of %d bytes is larger than the protocol allows", len(line))
+	}
+	if _, err := w.Write(append(line, '\n')); err != nil {
+		return fmt.Errorf("send a message: %w", err)
+	}
+	return nil
+}
+
+// ReadObject reads one line. Why it could not is kept for Err.
+func (c codec) ReadObject(r *bufio.Reader, message any) error {
+	line, err := readLine(r)
+	if err == nil {
+		if err = json.Unmarshal(line, message); err != nil {
+			err = fmt.Errorf("the other side sent what is not a message: %w", err)
+		}
+	}
+	if err != nil {
+		c.p.mu.Lock()
+		c.p.broken = err
+		c.p.mu.Unlock()
+	}
+	return err
+}
+
+func readLine(r *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		part, err := r.ReadSlice('\n')
+		if len(line)+len(part) > maxMessage {
+			return nil, errors.New("the other side sent a message that is too large")
+		}
+		line = append(line, part...)
+		switch {
+		case err == nil:
+			return line, nil
+		case errors.Is(err, bufio.ErrBufferFull):
+		case errors.Is(err, io.EOF) && len(line) == 0:
+			return nil, io.EOF
+		default:
+			return nil, fmt.Errorf("read a message: %w", err)
+		}
+	}
 }
 
 // Done is closed when the connection has ended.
@@ -86,11 +160,20 @@ func (p *Peer) Done() <-chan struct{} { return p.done }
 // Wait returns when every handler that was started has returned.
 func (p *Peer) Wait() { p.handlers.Wait() }
 
-// Err says why the connection ended, or nil while it is open.
+// Err says why the connection ended, or nil while it is open. An end of input
+// is ErrClosed itself.
 func (p *Peer) Err() error {
+	select {
+	case <-p.done:
+	default:
+		return nil
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.err
+	if p.broken == nil || errors.Is(p.broken, io.EOF) {
+		return ErrClosed
+	}
+	return fmt.Errorf("%w: %w", ErrClosed, p.broken)
 }
 
 // Call asks the other side for method and stores the answer in result, which may
@@ -99,174 +182,118 @@ func (p *Peer) Call(ctx context.Context, method string, params, result any) erro
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("call %s: %w", method, err)
 	}
-	data, err := json.Marshal(params)
+	// Sending and waiting do not end with ctx: the other side is told first.
+	free := context.WithoutCancel(ctx)
+	id := jsonrpc2.ID{Num: p.next.Add(1)}
+	waiter, err := p.conn.DispatchCall(free, method, params, jsonrpc2.PickID(id))
 	if err != nil {
-		return fmt.Errorf("encode the call %s: %w", method, err)
+		return p.failed(method, err)
 	}
-
-	answer := make(chan message, 1)
-	p.mu.Lock()
-	if p.err != nil {
-		defer p.mu.Unlock()
-		return p.err
-	}
-	p.next++
-	id := p.next
-	p.pending[id] = answer
-	p.mu.Unlock()
-	defer func() {
-		p.mu.Lock()
-		delete(p.pending, id)
-		p.mu.Unlock()
-	}()
-
-	if err := p.send(message{ID: id, Kind: kindCall, Method: method, Data: data}); err != nil {
-		return err
-	}
+	waiting, stop := context.WithCancel(free)
+	defer stop()
+	answered := make(chan error, 1)
+	go func() { answered <- waiter.Wait(waiting, result) }()
 
 	select {
-	case m := <-answer:
-		return decode(method, m, result)
-	case <-p.done:
-		// The answer may have arrived just before the end.
-		select {
-		case m := <-answer:
-			return decode(method, m, result)
-		default:
-			return p.Err()
-		}
+	case err := <-answered:
+		return p.failed(method, err)
 	case <-ctx.Done():
 	}
-
 	// A failure to send shows as a closed connection, which ends the wait too.
-	_ = p.send(message{ID: id, Kind: kindCancel})
+	_ = p.conn.Notify(free, methodCancel, cancelParams{ID: id})
 	timer := time.NewTimer(p.grace)
 	defer timer.Stop()
 	select {
-	case <-answer:
-	case <-p.done:
+	case late := <-answered:
+		_ = late // the call is given up, so what it came to changes nothing
 	case <-timer.C:
 	}
 	return fmt.Errorf("call %s: %w", method, ctx.Err())
 }
 
-func decode(method string, m message, result any) error {
-	if m.Error != "" {
-		return &RemoteError{Message: m.Error}
-	}
-	if result == nil || len(m.Data) == 0 {
+// failed turns what the library says about a call into the errors of this
+// package.
+func (p *Peer) failed(method string, err error) error {
+	var remote *jsonrpc2.Error
+	var badType *json.UnmarshalTypeError
+	switch {
+	case err == nil:
 		return nil
-	}
-	if err := json.Unmarshal(m.Data, result); err != nil {
+	case errors.As(err, &remote):
+		return &RemoteError{Message: remote.Message}
+	case errors.As(err, &badType):
 		return fmt.Errorf("decode the answer to %s: %w", method, err)
 	}
-	return nil
-}
-
-func (p *Peer) send(m message) error {
-	line, err := json.Marshal(m)
-	if err != nil {
-		return fmt.Errorf("encode a message: %w", err)
-	}
-	if len(line) >= maxMessage {
-		return fmt.Errorf("the message of %d bytes is larger than the protocol allows", len(line))
-	}
-	p.writing.Lock()
-	defer p.writing.Unlock()
-	if _, err := p.w.Write(append(line, '\n')); err != nil {
+	select {
+	case <-p.done:
+		return p.Err()
+	default:
 		return fmt.Errorf("%w: %w", ErrClosed, err)
 	}
-	return nil
 }
 
-func (p *Peer) read(base context.Context, r io.Reader) {
-	lines := bufio.NewScanner(r)
-	lines.Buffer(make([]byte, 64<<10), maxMessage)
-	ctx, cancel := context.WithCancel(base)
-	var failure error
-	for failure == nil && lines.Scan() {
-		var m message
-		if err := json.Unmarshal(lines.Bytes(), &m); err != nil {
-			failure = fmt.Errorf("%w: the other side sent what is not a message: %w", ErrClosed, err)
-			break
+// Handle starts the answer to a call of the other side. It runs in the reading
+// goroutine, so that a cancel cannot arrive before its call is known.
+func (p *Peer) Handle(_ context.Context, conn *jsonrpc2.Conn, req *jsonrpc2.Request) {
+	if req.Notif {
+		var params cancelParams
+		if req.Method != methodCancel || req.Params == nil || json.Unmarshal(*req.Params, &params) != nil {
+			return
 		}
-		failure = p.receive(ctx, m)
-	}
-	if failure == nil {
-		failure = ErrClosed
-		if err := lines.Err(); err != nil {
-			failure = fmt.Errorf("%w: %w", ErrClosed, err)
-		}
-	}
-	p.mu.Lock()
-	p.err = failure
-	p.mu.Unlock()
-	cancel()
-	close(p.done)
-}
-
-// receive acts on one message. An error ends the connection.
-func (p *Peer) receive(base context.Context, m message) error {
-	switch m.Kind {
-	case kindCall:
-		ctx, cancel := context.WithCancel(base)
 		p.mu.Lock()
-		p.running[m.ID] = cancel
-		p.mu.Unlock()
-		p.handlers.Add(1)
-		go p.answer(ctx, cancel, m)
-	case kindReply:
-		p.mu.Lock()
-		answer := p.pending[m.ID]
-		delete(p.pending, m.ID)
-		p.mu.Unlock()
-		// Nobody waits for the answer of a call that was given up.
-		if answer != nil {
-			answer <- m
-		}
-	case kindCancel:
-		p.mu.Lock()
-		cancel := p.running[m.ID]
+		cancel := p.running[params.ID]
 		p.mu.Unlock()
 		if cancel != nil {
 			cancel()
 		}
-	default:
-		return fmt.Errorf("%w: the other side sent a message of kind %q", ErrClosed, m.Kind)
+		return
 	}
-	return nil
+	ctx, cancel := context.WithCancel(p.base)
+	p.mu.Lock()
+	p.running[req.ID] = cancel
+	p.mu.Unlock()
+	p.handlers.Add(1)
+	go p.answer(ctx, cancel, conn, req) //nolint:contextcheck // ctx comes from the one NewPeer was given
 }
 
-func (p *Peer) answer(ctx context.Context, cancel context.CancelFunc, call message) {
+func (p *Peer) answer(ctx context.Context, cancel context.CancelFunc, conn *jsonrpc2.Conn, req *jsonrpc2.Request) {
 	defer p.handlers.Done()
 	defer func() {
 		cancel()
 		p.mu.Lock()
-		delete(p.running, call.ID)
+		delete(p.running, req.ID)
 		p.mu.Unlock()
 	}()
 
-	reply := message{ID: call.ID, Kind: kindReply}
-	result, err := p.handle(ctx, call)
+	result, err := p.handle(ctx, req)
+	var data []byte
 	if err == nil {
-		reply.Data, err = json.Marshal(result)
+		data, err = json.Marshal(result)
 	}
+	// The answer is sent also when the call was cancelled: the caller waits
+	// for it. A failure to send shows as a closed connection at the next call.
+	free := context.WithoutCancel(ctx)
 	if err != nil {
-		reply.Data, reply.Error = nil, err.Error()
-		if reply.Error == "" {
-			reply.Error = "failed without saying why"
+		message := err.Error()
+		if message == "" {
+			message = "failed without saying why"
 		}
+		_ = conn.ReplyWithError(free, req.ID, &jsonrpc2.Error{Code: jsonrpc2.CodeInternalError, Message: message})
+		return
 	}
-	// A failure to send shows as a closed connection at the next call.
-	_ = p.send(reply)
+	_ = conn.Reply(free, req.ID, json.RawMessage(data))
 }
 
 // handle keeps a panic of one call from ending the process.
-func (p *Peer) handle(ctx context.Context, call message) (result any, err error) {
+func (p *Peer) handle(ctx context.Context, req *jsonrpc2.Request) (result any, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("panic in %s: %v", call.Method, r)
+			err = fmt.Errorf("panic in %s: %v", req.Method, r)
 		}
 	}()
-	return p.handler(ctx, call.Method, call.Data)
+	var params json.RawMessage
+	if req.Params != nil {
+		params = *req.Params
+	}
+	return p.handler(ctx, req.Method, params)
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/plugin"
+	"github.com/NoobforAl/vgo/internal/process"
 	"github.com/NoobforAl/vgo/internal/secrets"
 	"github.com/NoobforAl/vgo/internal/state"
 	"github.com/NoobforAl/vgo/internal/ui/uitest"
@@ -44,6 +45,7 @@ type fixture struct {
 	ui        *uitest.Recorder
 	interrupt chan struct{}
 	scrubber  *secrets.Scrubber
+	runner    process.Runner // of triggers
 }
 
 // newFixture makes a project in a temporary directory. Without descriptors the
@@ -121,7 +123,7 @@ func (f *fixture) open() *core.Environment {
 	}
 	e, err := core.NewEnvironment(core.Options{
 		Project: loaded, Home: home, State: project, Registry: f.registry,
-		UI: f.ui, Platform: p, Interrupt: f.interrupt, Scrubber: f.scrubber,
+		UI: f.ui, Platform: p, Interrupt: f.interrupt, Scrubber: f.scrubber, Runner: f.runner,
 	})
 	if err != nil {
 		f.t.Fatal(err)

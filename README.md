@@ -68,6 +68,15 @@ that the computer has that much free. If not, it warns and lets you continue,
 use a smaller size or cancel. Without a terminal it stops; pass
 `--ignore-resource-check` to go on.
 
+## Triggers, provisioners and push
+
+`config.trigger.before` and `after` run commands on your computer or in the
+machine. Besides `shell` and `file`, the provisioners `docker`, `podman`,
+`ansible_local` and `ansible` work (`ansible` needs Ansible on your computer,
+which does not run on Windows). `vgo push` sends the project with `local-exec`,
+FTP or SFTP, or Heroku. Triggers and pushes in the Vagrantfile of a box are
+ignored: they would run on your computer.
+
 ## Plugins
 
 You can write your own commands, provisioners and synced folder types in Go.

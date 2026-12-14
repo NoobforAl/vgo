@@ -388,7 +388,7 @@ func TestRegister(t *testing.T) {
 	// A record from a vgo that had no "up" yet must not replace it now.
 	f.h.Write("home/plugins/old/prog", "x")
 	f.h.Write("home/plugins/old/vgo-plugin.json",
-		`{"protocol":1,"name":"old","program":"prog","commands":[{"name":"up"},{"name":"later"}]}`)
+		`{"protocol":2,"name":"old","program":"prog","commands":[{"name":"up"},{"name":"later"}]}`)
 	f.h.Write("home/plugins/broken/vgo-plugin.json", "{")
 
 	app, warnings := f.app(t)

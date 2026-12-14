@@ -69,6 +69,8 @@ func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Pr
 	folders := syncedfolder.New(syncedfolder.Options{Platform: host, Runner: process.Exec{}, Plugins: plugins})
 	provisioning := provision.New(provision.Options{
 		Platform: host, Fetcher: manager, Scrubber: scrubber, Plugins: plugins,
+		// For the ansible provisioner, which runs on this computer.
+		Runner: process.Exec{},
 	})
 
 	for _, d := range []core.ProviderDescriptor{

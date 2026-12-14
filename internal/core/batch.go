@@ -14,6 +14,7 @@ import (
 
 	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/apperr"
+	"github.com/NoobforAl/vgo/internal/trigger"
 )
 
 // MachineError is the failure of one machine in a batch.
@@ -95,7 +96,10 @@ func (e *Environment) RunBatch(ctx context.Context, machines []*Machine, allowPa
 					errs[i] = fmt.Errorf("panic: %v", v)
 					e.opts.Logger.Error("panic in a batch", "machine", m.name, "panic", v, "stack", string(debug.Stack()))
 				}
-				if errs[i] != nil {
+				switch {
+				case errors.Is(errs[i], trigger.ErrAbort):
+					m.ui.Warn("A trigger is configured to abort. vgo ends after the other running actions.")
+				case errs[i] != nil:
 					m.ui.Error("An error occurred. The error will be shown after all tasks complete.")
 				}
 			}()
@@ -105,13 +109,21 @@ func (e *Environment) RunBatch(ctx context.Context, machines []*Machine, allowPa
 	wg.Wait()
 
 	var failed []MachineError
+	var aborted error
 	for i, err := range errs {
-		if err != nil {
+		switch {
+		case errors.Is(err, trigger.ErrAbort):
+			// As in Vagrant, the first abort gives the exit status, unless
+			// another machine failed.
+			if aborted == nil {
+				aborted = err
+			}
+		case err != nil:
 			failed = append(failed, MachineError{Machine: machines[i].name, Err: err})
 		}
 	}
 	if len(failed) > 0 {
 		return &BatchError{Failures: failed}
 	}
-	return nil
+	return aborted
 }

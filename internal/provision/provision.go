@@ -1,5 +1,6 @@
-// Package provision runs the "shell" and "file" provisioners of a machine, and
-// those that plugins provide, in Vagrant's order and as often as they ask.
+// Package provision runs the "shell", "file", "docker", "podman", "ansible" and
+// "ansible_local" provisioners of a machine, and those that plugins provide, in
+// Vagrant's order and as often as they ask.
 //
 // Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
 // SPDX-License-Identifier: MIT
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/config"
@@ -22,13 +24,16 @@ import (
 	"github.com/NoobforAl/vgo/internal/download"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/pluginhost"
+	"github.com/NoobforAl/vgo/internal/process"
 	"github.com/NoobforAl/vgo/internal/secrets"
 )
 
 // The provisioners vgo has.
 const (
-	typeShell = "shell"
-	typeFile  = "file"
+	typeShell  = "shell"
+	typeFile   = "file"
+	typeDocker = "docker"
+	typePodman = "podman"
 )
 
 // sentinelFile records that a machine was provisioned, as "1.5:<machine ID>".
@@ -51,14 +56,20 @@ type Options struct {
 	Scrubber *secrets.Scrubber
 	// Plugins has the provisioners of the installed plugins. Nil means none.
 	Plugins pluginhost.Provisioners
+	// Runner runs ansible-playbook for the "ansible" provisioner.
+	Runner process.Runner
 }
 
-type provisioning struct{ Options }
+type provisioning struct {
+	Options
+	// pause is between the questions whether a daemon is up.
+	pause time.Duration
+}
 
 var _ core.Provisioning = provisioning{}
 
-// New returns the "shell" and "file" provisioners, and those of o.Plugins.
-func New(o Options) core.Provisioning { return provisioning{o} }
+// New returns the built-in provisioners, and those of o.Plugins.
+func New(o Options) core.Provisioning { return provisioning{Options: o, pause: time.Second} }
 
 // nameOf is the name a provisioner is known by: its own, else the name option
 // of the shell provisioner.
@@ -154,16 +165,23 @@ func selected(p *config.Provisioner, only []string, provisioned bool) bool {
 }
 
 // check refuses what vgo cannot carry out.
-func (s provisioning) check(p *config.Provisioner) error {
+func (s provisioning) check(m core.MachineContext, p *config.Provisioner) error {
 	switch {
 	case p.Type == typeShell && p.Shell != nil:
 		return checkShell(p)
 	case p.Type == typeFile && p.File != nil:
 		return checkFile(p)
+	case (p.Type == typeDocker || p.Type == typePodman) && p.Container != nil:
+		return nil
+	case p.Type == typeAnsibleLocal && p.Ansible != nil:
+		return nil
+	case p.Type == typeAnsible && p.Ansible != nil:
+		return s.checkHostAnsible(m, p)
 	case s.hasPlugin(p):
 		return nil
 	}
-	reason := "vgo runs \"shell\" and \"file\"; --no-provision goes on without it."
+	reason := "vgo runs \"shell\", \"file\", \"docker\", \"podman\", \"ansible\" and \"ansible_local\"; " +
+		"--no-provision goes on without it."
 	if p.Plugin {
 		reason = "No installed plugin provides it; --no-provision goes on without it."
 	}
@@ -197,7 +215,7 @@ func (s provisioning) Check(ctx context.Context, m core.MachineContext, req core
 		if !selected(p, req.Only, false) {
 			continue
 		}
-		if err := s.check(p); err != nil {
+		if err := s.check(m, p); err != nil {
 			return err
 		}
 		if s.hasPlugin(p) {
@@ -265,7 +283,7 @@ func (s provisioning) Run(ctx context.Context, t core.ProvisionTarget, req core.
 		if !selected(p, req.Only, skip) {
 			continue
 		}
-		if err := s.check(p); err != nil {
+		if err := s.check(m, p); err != nil {
 			return err
 		}
 		name := p.Type
@@ -279,6 +297,12 @@ func (s provisioning) Run(ctx context.Context, t core.ProvisionTarget, req core.
 			run = s.plugin
 		case p.Type == typeFile:
 			run = s.file
+		case p.Type == typeDocker, p.Type == typePodman:
+			run = s.container
+		case p.Type == typeAnsibleLocal:
+			run = s.ansibleLocal
+		case p.Type == typeAnsible:
+			run = s.ansible
 		}
 		if err := run(ctx, t, p); err != nil {
 			return err

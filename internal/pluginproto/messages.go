@@ -3,7 +3,7 @@ package pluginproto
 import "regexp"
 
 // Version is the protocol of this build. vgo refuses a plugin of another one.
-const Version = 1
+const Version = 2
 
 // vgo sets CookieEnv to Cookie for the programs it starts as plugins, so that a
 // plugin run by hand can say what it is.

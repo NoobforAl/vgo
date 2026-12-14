@@ -46,7 +46,7 @@ which is not installed.
 | `batch_action.rb` | Serial and parallel machine actions | `internal/core` | P1 | Implemented | Phase 3 |
 | `capability_host.rb, guest.rb, host.rb` | Guest and host detection, capabilities | `internal/guest, internal/host` | P0 | Designed | Phase 5 |
 | `plugin/v2/provider.rb` | Provider contract | `internal/core` | P0 | Partially Implemented | Phase 3 |
-| `plugin/v2/trigger.rb, action/builtin/trigger.rb` | Triggers | `internal/trigger` | P2 | Planned | Phase 9 |
+| `plugin/v2/trigger.rb, action/builtin/trigger.rb` | Triggers | `internal/trigger` | P2 | Partially Implemented | Phase 9; action triggers only, no `:command`, `:hook` or Ruby (ADR-039); not run against a real machine yet |
 | `cli.rb, alias.rb, plugin/v2/command.rb` | Command dispatch, targeting, aliases | `internal/cli` | P0 | Partially Implemented | Dispatch and aliases done; targeting arrives in Phase 3 |
 | `ui.rb` | Output, prompts, machine-readable format | `internal/ui` | P0 | Partially Implemented | No hidden-input prompts or progress lines yet |
 | `errors.rb` | Error types and exit codes | `internal/apperr` | P0 | Designed | Phase 1 |
@@ -69,7 +69,7 @@ which is not installed.
 | `communicators/none` | Always-ready stub | `internal/provider/virtualbox` | P2 | Implemented | Phase 7; refuses guest work instead of pretending (ADR-035) |
 | `communicators/winrm` | Windows remoting | `internal/communicator/winrm` | P2 | Planned | Phase 9 |
 | `communicators/winssh` | SSH to Windows guests | `internal/communicator/winssh` | P2 | Planned | Phase 9 |
-| `kernel_v2` | vm, ssh, vagrant, push, trigger config | `internal/config` | P0 | Partially Implemented | vm, ssh, vagrant in Phase 2; push and trigger in Phase 9 |
+| `kernel_v2` | vm, ssh, vagrant, push, trigger config | `internal/config` | P0 | Partially Implemented | vm, ssh, vagrant in Phase 2; push and trigger in Phase 9 (ADR-039, ADR-041) |
 | `kernel_v1` | Legacy config | - | - | Excluded | v2 semantics only |
 
 ## Commands
@@ -99,7 +99,7 @@ which is not installed.
 | `commands/port` | Forwarded ports | `internal/command/port` | P2 | Implemented | Phase 7 |
 | `commands/global-status` | All machines | `internal/command/globalstatus` | P1 | Implemented | Phase 7 |
 | `commands/powershell` | PowerShell remoting | `internal/command/powershell` | P3 | Planned | Phase 9 |
-| `commands/push` | Deploy code | `internal/command/push` | P3 | Planned | Phase 9 |
+| `commands/push` | Deploy code | `internal/command/push` | P3 | Implemented | Phase 9; see ADR-041 |
 | `commands/rdp` | Remote desktop | `internal/command/rdp` | P3 | Planned | Phase 9 |
 | `commands/winrm` | Run over WinRM | `internal/command/winrm` | P3 | Planned | Phase 9 |
 | `commands/winrm_config` | WinRM config output | `internal/command/winrmconfig` | P3 | Planned | Phase 9 |
@@ -180,18 +180,18 @@ which is not installed.
 |---|---|---|---|---|---|
 | `provisioners/shell` | Run scripts | `internal/provision` | P0 | Partially Implemented | Phase 6; no PowerShell or `ftp` URLs |
 | `provisioners/file` | Upload files | `internal/provision` | P0 | Implemented | Phase 6 |
-| `provisioners/ansible` | Ansible host and guest mode | `internal/provisioner/ansible` | P2 | Planned | Phase 9 |
+| `provisioners/ansible` | Ansible host and guest mode | `internal/provision` | P2 | Partially Implemented | Phase 9, ADR-040; `ansible_local` run on an Alpine VirtualBox machine; `ansible`, pip and the other installs only against fakes; no WinRM |
 | `provisioners/chef` | Chef | `internal/provisioner/chef` | P3 | Planned | Phase 9 |
 | `provisioners/puppet` | Puppet | `internal/provisioner/puppet` | P3 | Planned | Phase 9 |
 | `provisioners/salt` | Salt | `internal/provisioner/salt` | P3 | Planned | Phase 9 |
 | `provisioners/cfengine` | CFEngine | `internal/provisioner/cfengine` | P3 | Planned | Phase 9 |
-| `provisioners/container` | Shared container logic | `internal/provisioner/container` | P2 | Planned | Phase 9 |
-| `provisioners/docker` | Docker in the guest | `internal/provisioner/docker` | P2 | Planned | Phase 9 |
-| `provisioners/podman` | Podman in the guest | `internal/provisioner/podman` | P3 | Planned | Phase 9 |
-| `pushes/local-exec` | Run a local command | `internal/push/localexec` | P3 | Planned | Phase 9 |
-| `pushes/ftp` | FTP and SFTP upload | `internal/push/ftp` | P3 | Planned | Phase 9 |
-| `pushes/heroku` | Git push to Heroku | `internal/push/heroku` | P3 | Planned | Phase 9 |
-| `pushes/atlas` | Deprecated upload | - | - | Excluded | Upstream only raises deprecated |
+| `provisioners/container` | Shared container logic | `internal/provision` | P2 | Implemented | Phase 9; no `post_install_provision` |
+| `provisioners/docker` | Docker in the guest | `internal/provision` | P2 | Partially Implemented | Phase 9; run on an Alpine VirtualBox machine with Docker installed by a shell provisioner; the installs only against a fake |
+| `provisioners/podman` | Podman in the guest | `internal/provision` | P3 | Partially Implemented | Phase 9; only against a fake; no Kubic repository |
+| `pushes/local-exec` | Run a local command | `internal/push/localexec` | P3 | Implemented | Phase 9; on Windows needs `sh` for shell scripts |
+| `pushes/ftp` | FTP and SFTP upload | `internal/push/ftp` | P3 | Partially Implemented | Phase 9; passive FTP only; SFTP host keys from known_hosts, no agent |
+| `pushes/heroku` | Git push to Heroku | `internal/push/heroku` | P3 | Implemented | Phase 9; not run against Heroku |
+| `pushes/atlas` | Deprecated upload | - | - | Excluded | The service is shut down; `vgo push` refuses it |
 | `pushes/noop` | Test stub | - | - | Excluded | Test only |
 | `synced_folders/rsync` | One-way sync | `internal/syncedfolder` | P1 | Partially Implemented | Phase 6; not run against a real rsync |
 | `synced_folders/nfs` | NFS | `internal/syncedfolder/nfs` | P2 | Planned | Not done in Phase 6 |

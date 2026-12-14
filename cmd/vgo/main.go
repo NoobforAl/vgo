@@ -24,6 +24,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/command/download"
 	"github.com/NoobforAl/vgo/internal/command/install"
 	plugincmd "github.com/NoobforAl/vgo/internal/command/plugin"
+	"github.com/NoobforAl/vgo/internal/command/push"
 	"github.com/NoobforAl/vgo/internal/command/validate"
 	"github.com/NoobforAl/vgo/internal/command/verify"
 	"github.com/NoobforAl/vgo/internal/communicator/ssh"
@@ -132,7 +133,7 @@ func run(argv []string) int {
 
 	commands := append(machineCommands(providers),
 		doctor.Command(), install.Command(), validate.Command(), verify.Command(),
-		download.Command(), box.Command(), plugincmd.Command(providers, plugins))
+		download.Command(), box.Command(), plugincmd.Command(providers, plugins), push.Command())
 	app := cli.NewApp(commands...)
 	// "plugin list" shows these to the user; other commands only log them.
 	for _, warning := range plugincmd.Register(app, plugins, providers, ssh.Connect, guest.Detect) {

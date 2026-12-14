@@ -43,7 +43,7 @@ Vagrant has three upward or circular links that vgo breaks:
 |---|---|
 | Provider and Machine reference each other | A provider gets a narrow `MachineContext` (ID, data dir, config, UI), not `*Machine` |
 | The global index builds a whole `Environment` to check an entry | Index is plain data; pruning lives in `core` |
-| Core triggers call the shell provisioner directly | `core` declares a `GuestRunner` interface that the shell provisioner implements |
+| Core triggers call the shell provisioner directly | `core` declares a `ScriptRunner` interface that providers implement with their provisioning |
 
 ## 3. Packages
 
@@ -359,9 +359,9 @@ output goes through one writer behind a mutex, prefixed per machine.
 Built-ins register through an explicit, ordered `Register(registrar)` call. No
 `init()` side effects, because order affects detection, listing and hooks.
 
-External plugins are separate processes (ADR-037). vgo talks to one in JSON, one
-message per line, over the plugin's standard input and output; either side may
-call the other. There is no third-party RPC library. The protocol has a version,
+External plugins are separate processes (ADR-037). vgo talks to one in JSON-RPC
+2.0 (`sourcegraph/jsonrpc2`), one message per line, over the plugin's standard
+input and output; either side may call the other. The protocol has a version,
 and vgo refuses another one. What a plugin prints goes to its standard error,
 which vgo shows to the user. A crash or hang in a plugin must not corrupt state.
 Ruby gem plugins cannot be supported, and vgo plugins do not work in Vagrant.

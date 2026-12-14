@@ -23,7 +23,9 @@ from OSV for the listed version.
 | `github.com/gofrs/flock` | v0.13.2 | BSD-3-Clause | 1.26.0 | 2026-12-01 | 3 | Cross-platform file locks for machine and box state. |
 | `golang.org/x/crypto` | v0.61.0 | BSD-3-Clause | 1.26.0 | 2026-12-11 | 5 | SSH client and keys. No stdlib equivalent. |
 | `github.com/awnumar/memguard` | v0.23.0 | Apache-2.0 | 1.23.1 | 2025-08-27 (release) | 5 | Keep private keys out of dumps and swap (ADR-026, which lists the limits). Brings `memcall` (Apache-2.0), at v0.5.0 since 2026-12-14. `govulncheck` reports nothing for either (2026-12-14). |
-| `github.com/pkg/sftp` | v1.13.13 | BSD-2-Clause | 1.25.0 | 2026-12-10 | 6 | File upload over SSH. Confirm in Phase 6 whether SCP behaviour must be matched instead. |
+| `github.com/pkg/sftp` | v1.13.13 | BSD-2-Clause | 1.25.0 | 2026-12-10 | 9 | SFTP for `push`. Brings `kr/fs` v0.1.0 (BSD-3-Clause). Copies into a machine go through `cat` over SSH and do not need it. |
+| `github.com/jlaffaye/ftp` | v0.2.4 | ISC | 1.20 | 2026-08-22 (release) | 9 | FTP for `push`; the standard library has no FTP client. |
+| `github.com/sourcegraph/jsonrpc2` | v0.2.5 | MIT | 1.12 | 2026-12-02 (release) | 9 | JSON-RPC 2.0 between vgo and its plugins; `net/rpc` calls one way only. Plugins built with `pkg/sdk` include it. |
 | `github.com/moby/moby/client` | v0.6.4 | Apache-2.0 | 1.25 | 2026-12-10 (release) | 8 | Docker Engine API (ADR-030). Brings `moby/moby/api` v1.57.1, `containerd/errdefs` v1.0.0 (both used directly) and the modules listed below. |
 | `github.com/masterzen/winrm` | v0.0.0-20261203182748-da935e8e1142 | Apache-2.0 | 1.24.0 | 2026-12-03 | 9 | WinRM client. **Has no tagged release**, so pin the commit. |
 | `github.com/hashicorp/go-plugin` | v1.8.0 | MPL-2.0 | 1.24 | 2026-11-22 | 10 | Out-of-process plugins. Brings in gRPC; re-evaluate its size before adopting. |
@@ -52,6 +54,43 @@ This brought `go-logr/logr` to v1.4.4 and added `cespare/xxhash` v2.3.0.
 On 2026-12-14, at your request, `memcall`, `Microsoft/go-winio`,
 `felixge/httpsnoop` and the OpenTelemetry modules were updated to their newest
 versions. Their licences did not change.
+
+## Protocols: a package first
+
+Before vgo speaks a protocol or writes a file format, look for a package: the
+standard library first, then a module that can be trusted and is still kept up
+(not archived, recent commits and releases, a usable licence, no open
+advisory). vgo writes its own only when none is good enough, and says why here.
+
+Checked 2026-12-14 on GitHub:
+
+| Module | Last push | Commits, last 12 months | Note |
+|---|---|---|---|
+| `pkg/sftp` | 2026-12-10 | 64 | Its four advisories are fixed in v1.13.13, which vgo uses |
+| `jlaffaye/ftp` | 2026-12-08 | 31 | Its two advisories are fixed in v0.2.4, which vgo uses |
+| `sourcegraph/jsonrpc2` | 2026-12-02 | 14 | No advisory |
+| `moby/moby` | 2026-12-12 | 100 or more | Advisories checked by `govulncheck` |
+| `hashicorp/hcl` | 2026-11-19 | 100 or more | No advisory |
+| `zclconf/go-cty` | 2026-11-06 | 48 | No advisory |
+| `gofrs/flock` | 2026-12-13 | 36 | No advisory |
+| `spf13/pflag` | 2026-12-12 | 100 or more | No advisory |
+| `awnumar/memguard` | 2026-05-08 | 1 | **Quiet.** No advisory; small and finished, but watch it |
+
+For what is not built yet:
+
+| Need | Candidate | Verdict |
+|---|---|---|
+| WinRM | `masterzen/winrm` (Apache-2.0, 79 commits) | Use it. It has no release tags, so a commit is pinned, and it brings `jcmturner/gokrb5`, which has had no commit since July 2024 |
+| Copying files over WinRM | `packer-community/winrmcp` | No: no commit since 2022 |
+| libvirt | `digitalocean/go-libvirt` (Apache-2.0, 16 commits) | Use it: pure Go; the official binding needs CGO |
+
+Kept as our own code:
+
+- The disc image for cloud-init (about 200 lines). `diskfs/go-diskfs` is active
+  and can write Joliet, but brings about a dozen modules for one small file.
+  `kdomanski/iso9660` has had no commit since January 2024.
+- Copying files into a machine: `cat` over SSH, not a protocol of ours; a
+  machine needs only a shell.
 
 ## Considered and not proposed
 

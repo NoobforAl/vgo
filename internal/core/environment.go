@@ -18,6 +18,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/config/load"
 	"github.com/NoobforAl/vgo/internal/platform"
+	"github.com/NoobforAl/vgo/internal/process"
 	"github.com/NoobforAl/vgo/internal/secrets"
 	"github.com/NoobforAl/vgo/internal/state"
 	"github.com/NoobforAl/vgo/internal/ui"
@@ -37,6 +38,9 @@ type Options struct {
 	// Scrubber receives the secrets that provider overrides bring in.
 	Scrubber *secrets.Scrubber
 	Logger   *slog.Logger // nil discards
+	// Runner runs the commands of this computer that triggers name. Nil runs
+	// real programs.
+	Runner process.Runner
 }
 
 // Environment is one project and its machines. It is safe for use by several

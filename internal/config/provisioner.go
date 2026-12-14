@@ -6,11 +6,13 @@ package config
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/NoobforAl/vgo/internal/config/source"
 )
 
-// provisionerTypes are the types Vagrant ships. Only shell and file are typed.
+// provisionerTypes are the types Vagrant ships. The settings of shell, file,
+// docker, podman, ansible and ansible_local are typed.
 var provisionerTypes = []string{
 	"shell", "file", "ansible", "ansible_local", "cfengine", "chef_apply", "chef_client",
 	"chef_solo", "chef_zero", "container", "docker", "podman", "puppet", "puppet_server", "salt",
@@ -28,6 +30,10 @@ type Provisioner struct {
 
 	Shell *Shell           // set when Type is "shell"
 	File  *FileProvisioner // set when Type is "file"
+	// Container is set when Type is "docker" or "podman".
+	Container *Container
+	// Ansible is set when Type is "ansible" or "ansible_local".
+	Ansible *Ansible
 	// Unchecked keeps the settings of other types, which are not checked yet.
 	Unchecked []source.Node
 
@@ -218,6 +224,11 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 		d.warnf(c.Pos, "the %q provisioner of a box Vagrantfile is ignored, because a plugin acts on this computer", kind)
 		return
 	}
+	if kind == "ansible" && d.fromBox {
+		d.warnf(c.Pos, "the %q provisioner of a box Vagrantfile is ignored, because it runs ansible-playbook "+
+			"on this computer", kind)
+		return
+	}
 
 	p := vm.provisioner(name)
 	isNew := false
@@ -229,43 +240,82 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 		return
 	}
 	next := &Provisioner{Type: kind, Plugin: plugin}
-	// The blocks of unchecked types may call methods, such as add_recipe, so
-	// they are kept whole.
+	typed := kind == "shell" || kind == "file" || isContainer(kind) || isAnsible(kind)
 	switch {
 	case kind == "shell" || kind == "file":
 		options = append(options, d.bodyEntries(c.Block, "provision")...)
+	case isContainer(kind):
+		next.Container = &Container{}
+	case isAnsible(kind):
+		next.Ansible = &Ansible{}
 	case plugin:
 		next.Settings = map[string]any{}
 		options = d.pluginOptions(next.Settings, options, c.Block)
 	}
-	for _, e := range options {
+	apply := func(e source.Entry) {
 		switch {
 		case slices.ContainsFunc(provisionerFields, func(f field[Provisioner]) bool { return f.name == e.Key }):
 			// As in Vagrant, the first definition in a block fixes the order.
 			if !isNew && (e.Key == "before" || e.Key == "after") {
 				d.errorf(e.Pos, "%q can only be set where provisioner %q is first defined", e.Key, name)
-				continue
+				return
 			}
 			assign(d, provisionerFields, p, "vm.provision", e.Key, e.Value, e.Pos)
 		default:
 			d.provisionerOption(next, e)
 		}
 	}
-	if kind != "shell" && kind != "file" && !plugin && c.Block != nil {
+	for _, e := range options {
+		apply(e)
+	}
+	switch {
+	case isContainer(kind) || isAnsible(kind):
+		d.provisionerBody(next, c.Block, apply)
+	case !typed && !plugin && c.Block != nil:
+		// The blocks of unchecked types may call methods, such as add_recipe,
+		// so they are kept whole.
 		next.Unchecked = append(next.Unchecked, c.Block.Body...)
 	}
 	if !isNew {
 		p.mergeConfig(p, next)
 		return
 	}
-	p.Shell, p.File, p.Unchecked, p.Settings = next.Shell, next.File, next.Unchecked, next.Settings
+	p.Shell, p.File, p.Container, p.Ansible = next.Shell, next.File, next.Container, next.Ansible
+	p.Unchecked, p.Settings = next.Unchecked, next.Settings
 	switch {
 	case kind == "shell" && p.Shell == nil:
 		p.Shell = &Shell{}
 	case kind == "file" && p.File == nil:
 		p.File = &FileProvisioner{}
-	case kind != "shell" && kind != "file" && !plugin:
+	case !typed && !plugin:
 		d.warnf(c.Pos, "the settings of the %q provisioner are not checked yet", kind)
+	}
+}
+
+// provisionerBody reads the block of a docker, podman or ansible provisioner,
+// in the order written.
+func (d *decoder) provisionerBody(p *Provisioner, b *source.Block, apply func(source.Entry)) {
+	if b == nil {
+		return
+	}
+	for _, n := range b.Body {
+		switch n := n.(type) {
+		case source.Setting:
+			if len(n.Path) != 1 {
+				d.errorf(n.Pos, "unknown setting %q of the %s provisioner", strings.Join(n.Path, "."), p.Type)
+				continue
+			}
+			apply(source.Entry{Key: n.Path[0], Value: n.Value, Pos: n.Pos})
+		case source.Call:
+			if p.Container != nil {
+				d.containerCall(p, n)
+				continue
+			}
+			d.errorf(n.Pos, "unknown method %q of the %s provisioner, which has settings only",
+				strings.Join(n.Path, "."), p.Type)
+		default:
+			d.errorf(n.Position(), "unsupported configuration node %T", n)
+		}
 	}
 }
 
@@ -281,6 +331,10 @@ func (d *decoder) provisionerOption(p *Provisioner, e source.Entry) {
 			p.File = &FileProvisioner{}
 		}
 		assign(d, fileFields, p.File, "file", e.Key, e.Value, e.Pos)
+	case "docker", "podman":
+		d.containerOption(p, e)
+	case "ansible", "ansible_local":
+		d.ansibleOption(p, e)
 	default:
 		p.Unchecked = append(p.Unchecked, source.Setting{Path: []string{e.Key}, Value: e.Value, Pos: e.Pos})
 	}
@@ -319,12 +373,31 @@ func (p *Provisioner) mergeConfig(low, high *Provisioner) {
 			}
 		}
 	}
+	var container *Container
+	if low.Container != nil || high.Container != nil {
+		container = &Container{}
+		for _, c := range []*Container{low.Container, high.Container} {
+			if c != nil {
+				container.merge(c)
+			}
+		}
+	}
+	var ansible *Ansible
+	if low.Ansible != nil || high.Ansible != nil {
+		ansible = &Ansible{}
+		for _, a := range []*Ansible{low.Ansible, high.Ansible} {
+			if a != nil {
+				ansible.merge(p.Type, a)
+			}
+		}
+	}
 	unchecked := append(slices.Clone(low.Unchecked), high.Unchecked...)
 	var settings map[string]any
 	if low.Settings != nil || high.Settings != nil {
 		settings = mergeSettings(low.Settings, high.Settings)
 	}
-	p.Shell, p.File, p.Unchecked, p.Settings = shell, file, unchecked, settings
+	p.Shell, p.File, p.Container, p.Ansible = shell, file, container, ansible
+	p.Unchecked, p.Settings = unchecked, settings
 }
 
 // mergeProvisioners merges by name. A redefined provisioner moves to the place
@@ -375,6 +448,15 @@ func (v *VM) finalizeProvisioners(env *Environment) {
 		if p.Plugin {
 			p.Settings = plainSettings(p.Settings)
 		}
+		if p.Container != nil {
+			p.Container = p.Container.finalized()
+		}
+		if p.Ansible != nil {
+			p.Ansible = p.Ansible.finalized(p.Type)
+			if p.Ansible.Sensitive.V {
+				env.sensitive = append(env.sensitive, p.Ansible.secretsOf()...)
+			}
+		}
 		if p.Shell != nil {
 			shell := *p.Shell
 			shell.finalize()
@@ -417,6 +499,12 @@ func (c *checker) provisioners(all []*Provisioner) {
 		}
 		if p.File != nil {
 			c.fileUpload(p)
+		}
+		if p.Container != nil {
+			c.container(p)
+		}
+		if p.Ansible != nil {
+			c.ansible(p)
 		}
 	}
 }

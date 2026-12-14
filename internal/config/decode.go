@@ -62,6 +62,7 @@ type fragment struct {
 	vbox      []*VirtualBox
 	docker    []*Docker
 	hyperv    []*HyperV
+	pushes    []*pushDef
 	overrides map[string][]*fragment
 }
 
@@ -93,6 +94,7 @@ func (f *fragment) merge(src *fragment) {
 	f.cfg.VM.merge(&src.cfg.VM)
 	f.cfg.SSH.merge(&src.cfg.SSH)
 	vagrantFields.merge(&f.cfg.Vagrant, &src.cfg.Vagrant)
+	f.cfg.Trigger.merge(&src.cfg.Trigger)
 
 	for _, name := range src.machines {
 		from := src.subs[name]
@@ -108,6 +110,7 @@ func (f *fragment) merge(src *fragment) {
 	f.vbox = append(f.vbox, src.vbox...)
 	f.docker = append(f.docker, src.docker...)
 	f.hyperv = append(f.hyperv, src.hyperv...)
+	f.pushes = append(f.pushes, src.pushes...)
 	for name, blocks := range src.overrides {
 		f.overrides[name] = append(f.overrides[name], blocks...)
 	}
@@ -159,7 +162,6 @@ func (d *decoder) block(nodes []source.Node, where place) *fragment {
 // namespaces that Vagrant has and vgo does not yet read.
 var namespaces = map[string]string{
 	"winrm": "planned for phase 9", "winssh": "planned for phase 9",
-	"trigger": "planned for phase 9", "push": "planned for phase 9",
 	"windows": "planned for phase 9", "rdp": "planned for phase 9",
 	"package": "planned for phase 7", "smb": "planned for phase 6",
 	"nfs": "planned for phase 6", "solaris": "not planned",
@@ -238,6 +240,10 @@ func (d *decoder) call(f *fragment, c source.Call, where place) {
 		d.cloudInit(&f.cfg.VM, c)
 	case "vm.define":
 		d.defineCall(f, c, where)
+	case "push.define":
+		d.pushCall(f, c, where)
+	case "trigger.before", "trigger.after":
+		d.trigger(&f.cfg.Trigger, c)
 	default:
 		d.unknown(c.Path, c.Pos)
 	}

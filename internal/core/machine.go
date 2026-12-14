@@ -19,6 +19,7 @@ import (
 	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/state"
+	"github.com/NoobforAl/vgo/internal/trigger"
 	"github.com/NoobforAl/vgo/internal/ui"
 )
 
@@ -384,6 +385,10 @@ func (m *Machine) Action(ctx context.Context, name action.Name, setup ...func(*a
 		f(run)
 	}
 	m.ui.Machine("action", string(name), "start")
+	// A trigger that fails or aborts keeps the action from running.
+	if err = m.fireTriggers(ctx, trigger.Before, name); err != nil {
+		return err
+	}
 	runner := action.Runner{Interrupt: m.env.opts.Interrupt, Hooks: m.env.hooks, Logger: m.env.opts.Logger}
 	err = runner.Run(ctx, run, chain)
 
@@ -398,6 +403,11 @@ func (m *Machine) Action(ctx context.Context, name action.Name, setup ...func(*a
 			// The failure of the action is what the caller needs to see.
 			m.ui.Error(syncErr.Error())
 		}
+	}
+	// Only an action that went well is followed by its triggers. Their failure
+	// is reported, but what the action did is kept.
+	if err == nil {
+		err = m.fireTriggers(ctx, trigger.After, name)
 	}
 	if err == nil {
 		m.ui.Machine("action", string(name), "end")

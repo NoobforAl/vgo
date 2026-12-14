@@ -34,10 +34,14 @@ func (e *Environment) Validate() source.Diagnostics {
 			c.vm(&m.Config.VM)
 			c.ssh("ssh", &m.Config.SSH.SSHConnect)
 			c.ssh("ssh.default", &m.Config.SSH.Default)
+			c.triggers(m.Config.Trigger)
 		}
 		// Some checks walk maps, so order by position to be repeatable.
 		slices.SortStableFunc(c.found, comparePosition)
 		out = append(out, c.found...)
+	}
+	for _, p := range e.Pushes {
+		out = append(out, p.Validate()...)
 	}
 	return out
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
 	"github.com/NoobforAl/vgo/internal/platform"
 )
@@ -28,6 +29,10 @@ type Command struct {
 	// so that vgo can let it finish. Cancelling the context still ends it. Do
 	// not set it for a program that reads from the terminal.
 	Shield bool
+	// WaitDelay bounds how long Run waits for the output after the program has
+	// ended or was killed, while something it started still holds it open. Zero
+	// waits as long as it takes.
+	WaitDelay time.Duration
 }
 
 // Result is the outcome of a program that ran.
@@ -78,10 +83,15 @@ func (Exec) Run(ctx context.Context, c Command) (Result, error) {
 		cmd.Stderr = &stderr
 	}
 
+	cmd.WaitDelay = c.WaitDelay
 	err := cmd.Run()
 	res := Result{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("run %s: %w", c.Path, ctx.Err())
+	}
+	// The program ended well; only what it left behind held the output.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return res, nil
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		res.ExitCode = exit.ExitCode()

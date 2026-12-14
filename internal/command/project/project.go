@@ -78,7 +78,7 @@ func openAt(inv *cli.Invocation, host platform.Platform, registry core.Registry)
 	}
 	env, err := core.NewEnvironment(core.Options{
 		Project: loaded, Home: home, State: stored, Registry: registry, UI: inv.UI,
-		Platform: host, Interrupt: inv.Interrupt, Scrubber: inv.Scrubber, Logger: inv.Log,
+		Platform: host, Interrupt: inv.Interrupt, Scrubber: inv.Scrubber, Logger: inv.Log, Runner: inv.Runner,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // a programming error, already described

@@ -19,6 +19,10 @@ make race-docker   # race tests in a Linux container, for hosts without gcc
 
 A check that was not run is reported as not run.
 
+Before writing a protocol or a file format, look for a trusted package that is
+still kept up: the standard library first. See "Protocols: a package first" in
+[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). (Requested 2026-12-14.)
+
 Every phase also: no placeholder that reports success; no silently ignored option;
 unimplemented commands and options say so and exit non-zero; `PARITY.md` updated;
 ported files carry the IBM MIT header.
@@ -226,7 +230,16 @@ Tests: trigger ordering, abort and `on_error`; WinRM against a fake endpoint; a
 Windows guest test where a box is available.
 Done when: each item is tested or listed as unsupported.
 
-- [ ] Not started
+- [x] Triggers, `config.trigger.before` and `after` (ADR-039)
+- [x] `docker`, `podman`, `ansible_local` and `ansible` provisioners (ADR-040)
+- [x] `push` with `local-exec`, `ftp`/SFTP and `heroku` (ADR-041)
+- [ ] Windows guests: WinRM, WinSSH, `winrm`, `winrm-config`, `powershell`,
+      `rdp`: not started (no Windows box to test with)
+- [ ] `chef`, `puppet`, `salt`, `cfengine` and `container` provisioners: not
+      started
+- [ ] Never run for real: `ansible` on the host (it does not run on Windows),
+      `podman`, the Docker install commands, Ansible installs other than on
+      Alpine, `push` to a public server or to Heroku
 
 ## Phase 10: plugin SDK
 

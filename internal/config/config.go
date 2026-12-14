@@ -48,6 +48,9 @@ type Options struct {
 // Environment is a resolved project.
 type Environment struct {
 	Machines []*Machine // in definition order
+	// Pushes are the push definitions of the home and project files, in the
+	// order their names first appear.
+	Pushes []*Push
 	// Vagrant holds the "vagrant" settings of the home and project files.
 	Vagrant  VagrantSettings
 	Warnings source.Diagnostics
@@ -77,6 +80,7 @@ type Config struct {
 	VM      VM
 	SSH     SSH
 	Vagrant VagrantSettings
+	Trigger Triggers
 }
 
 // Sensitive returns every value that must be scrubbed from output. It includes
@@ -151,6 +155,7 @@ func Resolve(layers []Layer, opts Options) (*Environment, error) {
 		env.Machines = append(env.Machines, m)
 	}
 	d.markPrimary(env.Machines, top)
+	env.Pushes = d.pushes(top.pushes)
 
 	env.sensitive = append(env.sensitive, d.sensitive...)
 	env.sensitive = unique(env.sensitive)

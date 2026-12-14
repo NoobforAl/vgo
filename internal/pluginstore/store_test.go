@@ -246,7 +246,7 @@ func TestInstallListUseUninstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{`"protocol": 1`, `"name": "alpha"`, `"program": "vgo-plugin-alpha`, `"alpha-prov"`, `"alphafs"`, `"hello"`} {
+	for _, part := range []string{fmt.Sprintf(`"protocol": %d`, pluginproto.Version), `"name": "alpha"`, `"program": "vgo-plugin-alpha`, `"alpha-prov"`, `"alphafs"`, `"hello"`} {
 		if !strings.Contains(string(data), part) {
 			t.Errorf("the record has no %s:\n%s", part, data)
 		}
@@ -444,12 +444,12 @@ func TestBrokenRecords(t *testing.T) {
 	}
 	record("empty", "")
 	record("garbage", "{")
-	record("renamed", `{"protocol":1,"name":"alpha","program":"prog"}`)
-	record("outside", `{"protocol":1,"name":"outside","program":`+string(outside)+`}`)
-	record("noprogram", `{"protocol":1,"name":"noprogram","program":"gone"}`)
+	record("renamed", `{"protocol":2,"name":"alpha","program":"prog"}`)
+	record("outside", `{"protocol":2,"name":"outside","program":`+string(outside)+`}`)
+	record("noprogram", `{"protocol":2,"name":"noprogram","program":"gone"}`)
 	record("old", `{"protocol":0,"name":"old","program":"prog"}`)
-	record("badtype", `{"protocol":1,"name":"badtype","program":"prog","provisioners":["A B"]}`)
-	record("Upper", `{"protocol":1,"name":"Upper","program":"prog"}`)
+	record("badtype", `{"protocol":2,"name":"badtype","program":"prog","provisioners":["A B"]}`)
+	record("Upper", `{"protocol":2,"name":"Upper","program":"prog"}`)
 	// Not plugins, and nothing to say about them.
 	record(".staging-1", "{")
 	if err := os.WriteFile(filepath.Join(home, "plugins", "a-file"), nil, 0o600); err != nil {

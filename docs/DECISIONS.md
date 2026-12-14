@@ -546,16 +546,21 @@ Hyper-V, where vgo differs from Vagrant:
 - Limit: a `.vmcx` that names a network share may make Windows contact it while
   it is read, before vgo can strip it. Vagrant has the same exposure.
 
-## ADR-037 Plugins: own protocol, three kinds (Accepted)
+## ADR-037 Plugins: JSON-RPC, three kinds (Accepted)
 
 Context: ADR-008 and ADR-018 ask for plugins as separate processes. ADR-018
 proposed `hashicorp/go-plugin`, to be checked again for its size.
 
 Decision:
 
-- No new dependency. vgo talks to a plugin in JSON, one message per line, over
-  the plugin's standard input and output, in both directions. `go-plugin` would
-  bring gRPC, protobuf and generated code into vgo and into every plugin.
+- vgo talks to a plugin in JSON-RPC 2.0, one message per line, over the
+  plugin's standard input and output, in both directions, with
+  `github.com/sourcegraph/jsonrpc2`. `go-plugin` would bring gRPC, protobuf and
+  generated code into vgo and into every plugin. The standard library's
+  `net/rpc` is frozen, calls one way only and cannot cancel a call.
+- This replaced a protocol of our own (protocol 1) on 2026-12-14, at your
+  request to use existing packages for protocols. It is protocol 2; a plugin
+  built before must be built and installed again.
 - `pkg/sdk` is the only public package. `sdk.Serve` is the whole `main` of a
   plugin. Standard output of the plugin is moved to standard error, so that a
   stray `fmt.Println` cannot break the protocol.
@@ -608,6 +613,192 @@ Decision:
 Consequences: `vgo init` differs from `vagrant init`, and a box that is not
 downloaded yet at `init` gets 1024 MB even if it was made with more. `up` then
 says so.
+
+## ADR-039 Triggers (Accepted)
+
+`config.trigger.before` and `config.trigger.after`, also on a machine inside
+`vm.define`, work in both formats. In `Vagrantfile.hcl`:
+
+```hcl
+trigger {
+  before "up" "halt" {
+    info = "about to change the machine"
+    run { inline = "echo hello" }
+  }
+}
+```
+
+The settings are `name`, `info`, `warn`, `on_error`, `ignore`, `only_on`,
+`exit_codes`, `abort`, `run` and `run_remote`. Those of the project run first,
+then those of the machine, each in the order defined. What differs from Vagrant:
+
+What is refused:
+
+- Only Vagrant's default type, which runs around an action of a machine, exists.
+  `type: :command`, `type: :hook` and action class names are errors.
+- `ruby` blocks and procs: no Ruby code is run.
+- `run` takes `inline`, `path` and `args`. Other shell options, such as `env`,
+  are errors; Vagrant ignores them. `privileged` and `powershell_args` warn and
+  are ignored, as in Vagrant.
+- `run_remote` takes the shell provisioner's options, except `reboot`.
+- `abort` is `true` or a status from 1 to 255.
+- A setting that would have no effect warns: `ignore` without `:all`,
+  `exit_codes` without `run`, `run` beside `abort`, an action nobody has.
+
+What behaves differently:
+
+- The actions are `up`, `halt`, `destroy`, `reload`, `provision`, `suspend`,
+  `resume`, `snapshot_save`, `snapshot_restore`, `snapshot_delete`, `package`
+  and `run_command`. Looking up a state is not an action, so `:all` does not run
+  for it.
+- A command that leaves a machine alone, such as `halt` or `destroy` of one that
+  does not exist, or `package --base`, runs no trigger. `destroy` asks for
+  confirmation before its `before` triggers run.
+- An `after` trigger runs only when the action went well. Its failure fails the
+  command and keeps what the action did; Vagrant may roll `up` back.
+- `only_on` text is an exact machine name. A regular expression is written as a
+  string between slashes, `"/^web/"`, in Go's syntax. Ruby regular expression
+  literals are not read.
+- `abort` ends the action properly and releases its locks. In a parallel run the
+  other machines finish first, as in Vagrant.
+- `run.inline` is split into words as Vagrant does and started without a shell.
+  A list of `run.args` is passed one argument per item; Vagrant splits items at
+  spaces again. On Windows PowerShell runs both, so the exit status is
+  PowerShell's: 0 or 1 unless the command says `exit`.
+- Ctrl-C ends a running trigger command, and `on_error: :continue` does not pass
+  over it. A program a command leaves running is waited for 5 seconds at most.
+- `run_remote` shows the lines of a shell provisioner. It does not count as
+  provisioning the machine.
+
+A trigger in the Vagrantfile of a box is ignored with a warning: it would run
+commands on this computer, and a box is downloaded from others (ADR-034).
+Vagrant runs it.
+
+Consequences: a Vagrantfile with command or hook triggers, Ruby in a trigger or
+a box that relies on its own triggers does not behave as under Vagrant.
+
+## ADR-040 Docker, Podman and Ansible provisioners (Accepted)
+
+`docker`, `podman`, `ansible_local` and `ansible` have typed settings. What
+differs from Vagrant:
+
+Settings:
+
+- A setting or method vgo does not have is an error with its place. Refused:
+  `post_install_provision`, `podman.kubic = true` (the repository is not
+  maintained), `compatibility_mode = "1.8"` (Ansible before 2.0), and options of
+  `run` other than `image`, `cmd`, `args`, `restart`, `auto_assign_name` and
+  `daemonize`. `verbose` takes a boolean or "v" to "vvvvvv" only.
+- Every value from the project file is one quoted word in the machine. A string
+  of `args`, `cmd`, `pip_args` or `galaxy_command` is split into words as a POSIX
+  shell does, and `$`, `` ` ``, `;`, `|`, `&`, redirections and globs outside
+  single quotes are refused, not passed on with another meaning.
+  `playbook_command` is one program. `pip_install_cmd` is a command line by
+  nature and is run as written.
+- `sensitive = true` (new, for the two Ansible provisioners) masks `extra_vars`,
+  `host_vars` and the values of `:vars` groups. The first line of a
+  `vault_password_file` is always masked, unless the file is a script.
+
+A box:
+
+- The `ansible` provisioner of a box Vagrantfile is ignored with a warning,
+  because it runs a program on this computer. The other three act in the
+  machine only, as `shell` does.
+
+Installing, as Vagrant does, and only on these guests:
+
+- Docker: debian, ubuntu, centos, fedora. Podman: centos, and redhat, rocky and
+  alma of version 7 or 8. Ansible: alpine, arch, debian, ubuntu, fedora, suse
+  and the Red Hat family; with pip, not on suse. Elsewhere a missing program is
+  an error that says to install it with a shell provisioner.
+- `apt-get --force-yes` is left out, and so is the backports line for Debian
+  wheezy.
+
+Docker and Podman:
+
+- vgo waits up to 30 seconds for the Docker daemon after starting it. It starts
+  it on debian, ubuntu, centos (with `systemctl`) and fedora.
+- On Alpine, which has no `usermod`, the user joins the group with `addgroup`.
+- Whether the image changed is asked of the container by its ID. Vagrant asks by
+  the name before "/" and ":" were replaced, and so makes such a container again
+  on every run.
+
+Ansible:
+
+- The inventory is passed with `-i`. ANSIBLE_NOCOLOR is always set.
+- `version` must be readable: Vagrant skips the check on the host when python3
+  cannot tell, vgo fails.
+- `ansible_local`: `provisioning_path` and `tmp_path` are absolute, and
+  `tmp_path`, which is given to the login user with all in it, is not a top
+  level directory.
+- `ansible`: the program runs without a shell. A batch file on Windows is
+  refused, as cmd.exe would run what is in the arguments. Ansible itself does
+  not run on Windows. "up" fails before making the machine when the program is
+  missing. Each machine has its own inventory, in `ansible-inventory/` of its
+  data directory, not one shared by the project.
+
+The `ansible` provisioner and the Podman provisioner have only run against
+fakes. So have all the installs except that of Ansible on Alpine.
+
+## ADR-041 Push (Accepted)
+
+Context: `vgo push` runs programs on this computer and sends files of the
+project away. Vagrant's push plugins (local-exec, ftp, heroku, atlas) are the
+behaviour to copy.
+
+Decision:
+
+- Nothing is pushed unless the user runs `vgo push`. A push defined in the
+  Vagrantfile of a box is ignored with a warning; one inside a machine or
+  provider block has no effect, as in Vagrant, and now warns.
+- Settings are typed. An unknown setting or strategy is an error with its
+  position when the file is read; Vagrant finds it at push. A definition
+  without `strategy:` keeps the strategy of an earlier one of the same name, and
+  changing the strategy drops the earlier settings.
+- `atlas` is refused at push: the service was shut down. `noop` does not exist.
+
+local-exec:
+
+- A string of `args` is split into words as a POSIX shell does; what a shell
+  would expand or act on is refused. Arrays are passed as written.
+- The user's script is never made executable. One that is not runs through its
+  `#!` interpreter or `sh`. On Windows `.ps1`, `.cmd`, `.bat` and `.exe` run as
+  themselves, anything else (and `inline`) through the `#!` interpreter or `sh`
+  from PATH. The script runs in the project directory, and vgo ends with its
+  status.
+
+ftp:
+
+- Version control and state directories (`.git`, `.hg`, `.svn`, `.vagrant`,
+  `.vgo`) are never uploaded, at any depth; the last two hold private keys.
+  `exclude` is matched against the path under `dir`.
+- No link is followed out of the project. A link to a file inside it is
+  uploaded; a link to a directory is skipped. `dir` or `include` that goes out
+  through a link is an error. A path the user writes outside the project is
+  taken as meant, and links may not leave it.
+- A file outside `dir` is placed as it lies in the project, else under the name
+  of what was included; Vagrant puts "../" into the destination. Two files with
+  one name are an error.
+- FTP is `github.com/jlaffaye/ftp`. It is passive only (`passive = false` is
+  refused), the address in the PASV reply is ignored, and every push warns that FTP is not encrypted. vgo also
+  warns when the uploaded files include the one holding the password.
+- SFTP requires the server's key in `known_hosts` (Vagrant accepts an unknown
+  server) and explains how to add it. There is no switch to skip the check.
+  Without `password`, the usual keys in `~/.ssh` without a passphrase are tried;
+  no agent and no `ssh_config`.
+- SFTP is `github.com/pkg/sftp` over `golang.org/x/crypto/ssh`.
+
+heroku:
+
+- A missing remote is added with the HTTPS address
+  `https://git.heroku.com/APP.git`; Heroku no longer takes git over SSH.
+- `git_bin` is used for every git command; Vagrant only checks that it exists.
+
+Consequences: a Vagrantfile whose push uses active mode, the atlas strategy,
+shell syntax in `args`, or a server missing from `known_hosts` needs a change.
+The ftp push is tested against servers in the tests and OpenSSH's
+`sftp-server`, not against a public server; heroku is tested with a fake git
+only.
 
 ## Open questions
 
