@@ -38,6 +38,14 @@ type ForwardedPort struct {
 	Guest, Host int
 }
 
+// LoopbackForwarder is a Provider that can say which port of this computer
+// reaches a port of its machine, which is how WinRM and RDP are reached.
+type LoopbackForwarder interface {
+	// LoopbackPort returns the TCP port of 127.0.0.1 that reaches the guest
+	// port, or 0 if none does. running is false while the machine does not run.
+	LoopbackPort(ctx context.Context, guest int) (port int, running bool, err error)
+}
+
 // PortLister is a Provider that can say which ports it forwards.
 type PortLister interface {
 	// ForwardedPorts returns the forwarded ports of the machine. A machine that

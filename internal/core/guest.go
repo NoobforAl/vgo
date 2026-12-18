@@ -36,6 +36,14 @@ type Communicator interface {
 	Close() error
 }
 
+// PowerShellCommunicator is a Communicator of a Windows machine: the Line of a
+// GuestCommand is PowerShell, and Sudo asks for an elevated run.
+type PowerShellCommunicator interface {
+	Communicator
+	// PowerShell marks the language of the commands. It does nothing.
+	PowerShell()
+}
+
 // Guest is what vgo can ask of an operating system inside a machine.
 type Guest interface {
 	Name() string

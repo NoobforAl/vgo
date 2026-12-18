@@ -162,8 +162,8 @@ func (p *provider) boot(message string) action.Step {
 	})
 }
 
-// waitForMachine waits until the machine answers over SSH while it stays in one
-// of the states, then learns what runs in it and secures the login. The steps
+// waitForMachine waits until the machine answers over SSH, or WinRM, while it
+// stays in one of the states, then learns what runs in it and secures the login. The steps
 // after it work in the machine over the same connection.
 func (p *provider) waitForMachine(states ...string) action.Step {
 	return around("wait_for_communicator", func(ctx context.Context, _ *action.Run, s *session, next action.Next) (err error) {
@@ -177,7 +177,7 @@ func (p *provider) waitForMachine(states ...string) action.Step {
 			return next(ctx)
 		}
 		u.Output("Waiting for machine to boot. This may take a few minutes...")
-		c, err := p.Connect(s.m, p.SSHInfo)
+		c, err := p.connect(s.m)
 		if err != nil {
 			return fmt.Errorf("set up the connection to the machine: %w", err)
 		}
@@ -191,15 +191,20 @@ func (p *provider) waitForMachine(states ...string) action.Step {
 
 		guest, err := p.DetectGuest(ctx, c, cfg.VM.Guest.V)
 		if err != nil {
-			if cfg.SSH.InsertKey.V {
+			// A Windows machine that cannot be asked is not ready for the
+			// steps that follow.
+			if cfg.SSH.InsertKey.V || cfg.UsesWinRM() {
 				return orInterrupted(ctx, fmt.Errorf("detect the guest system: %w", err))
 			}
 			u.Warn("The guest system could not be detected: " + err.Error())
 			s.comm, s.guestErr, s.ready = c, err, true
 			return next(ctx)
 		}
-		if err := p.SecureAccess(ctx, s.m, c, guest); err != nil {
-			return orInterrupted(ctx, fmt.Errorf("secure the login of the machine: %w", err))
+		// WinRM logs in with a password: there is no key to replace.
+		if !cfg.UsesWinRM() {
+			if err := p.SecureAccess(ctx, s.m, c, guest); err != nil {
+				return orInterrupted(ctx, fmt.Errorf("secure the login of the machine: %w", err))
+			}
 		}
 		s.comm, s.guest, s.ready = c, guest, true
 		return next(ctx)

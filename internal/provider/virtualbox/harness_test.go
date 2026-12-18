@@ -163,6 +163,8 @@ type harness struct {
 	provisioning *fakeProvisioning
 	// plain makes the guest one that can neither be named nor get networks.
 	plain bool
+	// tune changes what the provider is made with.
+	tune func(*Options)
 }
 
 // tempDir is t.TempDir with a removal that waits for Windows to let go of
@@ -304,6 +306,9 @@ func (h *harness) machine() *core.Machine {
 		Connect: h.guest.connect, DetectGuest: h.guest.detect, SecureAccess: h.guest.secure,
 		InsecureKeys: func() ([]string, error) { return []string{"insecure"}, nil },
 		Folders:      h.folders, Provisioning: h.provisioning,
+	}
+	if h.tune != nil {
+		h.tune(&options)
 	}
 	n := 0
 	options.host = host{

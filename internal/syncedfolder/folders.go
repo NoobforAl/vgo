@@ -92,7 +92,7 @@ func (s *manager) resolve(m core.MachineContext) ([]folder, error) {
 		if f.host, err = s.hostPath(m.ProjectDir(), &f.set); err != nil {
 			return nil, err
 		}
-		if err := checkSettings(f); err != nil {
+		if err := checkSettings(f, m.Config().UsesWinRM()); err != nil {
 			return nil, err
 		}
 		out = append(out, f)
@@ -192,9 +192,12 @@ func (f folder) id() string { return cmp.Or(f.set.ID.V, f.set.Name, f.guest()) }
 
 func hasControl(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
 
+// drivePath is a path of a Windows guest that names its drive.
+var drivePath = regexp.MustCompile(`^[A-Za-z]:[/\\]`)
+
 // checkSettings refuses what the type of the folder would ignore, and values
-// that must not reach a command line.
-func checkSettings(f folder) error {
+// that must not reach a command line. windows says that the guest is Windows.
+func checkSettings(f folder, windows bool) error {
 	s := &f.set
 	invalid := func(reason string) error {
 		return ErrInvalid.With("folder", label(s)).With("reason", reason)
@@ -221,10 +224,26 @@ func checkSettings(f folder) error {
 		if name := shareName(f.id()); name == "" || strings.HasPrefix(name, "-") || hasControl(name) {
 			return invalid("its name or id gives no usable VirtualBox share name")
 		}
-		if guest := f.guest(); guest != "" && !strings.HasPrefix(guest, "/") {
+		guest := f.guest()
+		if windows {
+			// Windows takes neither an owner nor a mode, and Vagrant ignores
+			// them there.
+			if s.Owner.V != "" || s.Group.V != "" || len(s.MountOptions.V) > 0 {
+				return unsupported("owner, group and mount_options in a Windows guest", "Leave them out.")
+			}
+			if guest != "" && !strings.HasPrefix(guest, "/") && !drivePath.MatchString(guest) {
+				return invalid("the guest path must start with \"/\" or a drive such as \"C:/\"")
+			}
+			return nil
+		}
+		if guest != "" && !strings.HasPrefix(guest, "/") {
 			return invalid("the guest path must start with \"/\"")
 		}
 	case TypeRsync:
+		if windows {
+			return unsupported("the type \"rsync\" in a Windows guest",
+				"vgo runs rsync over SSH only; use the type \"virtualbox\", or a file provisioner.")
+		}
 		if len(s.MountOptions.V) > 0 {
 			return unsupported("mount_options with the type \"rsync\"", "rsync mounts nothing.")
 		}

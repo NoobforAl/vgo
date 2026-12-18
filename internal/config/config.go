@@ -79,6 +79,8 @@ type Machine struct {
 type Config struct {
 	VM      VM
 	SSH     SSH
+	WinRM   WinRM
+	RDP     RDP
 	Vagrant VagrantSettings
 	Trigger Triggers
 }

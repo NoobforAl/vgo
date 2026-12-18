@@ -233,8 +233,12 @@ Done when: each item is tested or listed as unsupported.
 - [x] Triggers, `config.trigger.before` and `after` (ADR-039)
 - [x] `docker`, `podman`, `ansible_local` and `ansible` provisioners (ADR-040)
 - [x] `push` with `local-exec`, `ftp`/SFTP and `heroku` (ADR-041)
-- [ ] Windows guests: WinRM, WinSSH, `winrm`, `winrm-config`, `powershell`,
-      `rdp`: not started (no Windows box to test with)
+- [x] Windows guests over WinRM on VirtualBox, `winrm`, `winrm-config`,
+      `powershell`, `rdp` (ADR-042): code and tests against fakes, and the
+      PowerShell scripts run with the local Windows PowerShell
+- [ ] **Never run against real Windows**: no Windows box here. Nothing of the
+      WinRM, NTLM, elevated, restart, shared folder, RDP or remoting paths
+- [ ] WinSSH: not built (ADR-042)
 - [ ] `chef`, `puppet`, `salt`, `cfengine` and `container` provisioners: not
       started
 - [ ] Never run for real: `ansible` on the host (it does not run on Windows),

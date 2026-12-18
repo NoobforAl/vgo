@@ -67,9 +67,9 @@ which is not installed.
 | `providers/hyperv` | Hyper-V through PowerShell | `internal/provider/hyperv` | P1 | Partially Implemented | **Never run against real Hyper-V**; fake host only. rsync folders, no `package` (ADR-036) |
 | `communicators/ssh` | Default communicator, key insertion | `internal/communicator/ssh` | P0 | Implemented | Phase 5; not supported: `ssh.config`, `verify_host_key = :always`, key passphrases |
 | `communicators/none` | Always-ready stub | `internal/provider/virtualbox` | P2 | Implemented | Phase 7; refuses guest work instead of pretending (ADR-035) |
-| `communicators/winrm` | Windows remoting | `internal/communicator/winrm` | P2 | Planned | Phase 9 |
-| `communicators/winssh` | SSH to Windows guests | `internal/communicator/winssh` | P2 | Planned | Phase 9 |
-| `kernel_v2` | vm, ssh, vagrant, push, trigger config | `internal/config` | P0 | Partially Implemented | vm, ssh, vagrant in Phase 2; push and trigger in Phase 9 (ADR-039, ADR-041) |
+| `communicators/winrm` | Windows remoting | `internal/communicator/winrm` | P2 | Partially Implemented | Phase 9, ADR-042; **never run against real Windows**; fake endpoint only. No Kerberos |
+| `communicators/winssh` | SSH to Windows guests | `internal/communicator/winssh` | P2 | Planned | Phase 9; not built (ADR-042) |
+| `kernel_v2` | vm, ssh, vagrant, push, trigger config | `internal/config` | P0 | Partially Implemented | vm, ssh, vagrant in Phase 2; push, trigger, winrm and rdp in Phase 9 (ADR-039, ADR-041, ADR-042) |
 | `kernel_v1` | Legacy config | - | - | Excluded | v2 semantics only |
 
 ## Commands
@@ -90,7 +90,7 @@ which is not installed.
 | `commands/destroy` | Delete | `internal/command/destroy` | P0 | Implemented | Phase 5 |
 | `commands/provider` | Show provider | `internal/command/provider` | P2 | Partially Implemented | Phase 5; `--install` is not supported |
 | `commands/provision` | Run provisioners | `internal/command/provision` | P1 | Implemented | Phase 6 |
-| `commands/upload` | Upload files | `internal/command/upload` | P1 | Implemented | Phase 6 |
+| `commands/upload` | Upload files | `internal/command/upload` | P1 | Implemented | Phase 6; no `--temporary` or `--compress` for Windows guests |
 | `commands/reload` | Restart with new config | `internal/command/reload` | P1 | Implemented | Phase 7 |
 | `commands/suspend` | Save state | `internal/command/suspend` | P1 | Implemented | Phase 7 |
 | `commands/resume` | Restore state | `internal/command/resume` | P1 | Implemented | Phase 7 |
@@ -98,11 +98,11 @@ which is not installed.
 | `commands/package` | Make a box | `internal/command/packagecmd` | P2 | Implemented | Phase 7; VirtualBox only |
 | `commands/port` | Forwarded ports | `internal/command/port` | P2 | Implemented | Phase 7 |
 | `commands/global-status` | All machines | `internal/command/globalstatus` | P1 | Implemented | Phase 7 |
-| `commands/powershell` | PowerShell remoting | `internal/command/powershell` | P3 | Planned | Phase 9 |
+| `commands/powershell` | PowerShell remoting | `internal/command/powershell` | P3 | Partially Implemented | Phase 9; starts the host's PowerShell; **never run against real Windows** |
 | `commands/push` | Deploy code | `internal/command/push` | P3 | Implemented | Phase 9; see ADR-041 |
-| `commands/rdp` | Remote desktop | `internal/command/rdp` | P3 | Planned | Phase 9 |
-| `commands/winrm` | Run over WinRM | `internal/command/winrm` | P3 | Planned | Phase 9 |
-| `commands/winrm_config` | WinRM config output | `internal/command/winrmconfig` | P3 | Planned | Phase 9 |
+| `commands/rdp` | Remote desktop | `internal/command/rdp` | P3 | Partially Implemented | Phase 9; Windows hosts only; **never run against real Windows** |
+| `commands/winrm` | Run over WinRM | `internal/command/winrm` | P3 | Partially Implemented | Phase 9; **never run against real Windows** |
+| `commands/winrm_config` | WinRM config output | `internal/command/winrm` | P3 | Partially Implemented | Phase 9; a password other than "vagrant" is masked; **never run against real Windows** |
 | `commands/cap` | Run a capability (debug) | - | - | Excluded | No named capabilities to run (ADR-037) |
 | `commands/plugin` | Manage plugins | `internal/command/plugin` | P1 | Partially Implemented | list, create, install, uninstall; no update, repair, expunge or license; Go plugins only |
 | `commands/autocomplete` | Install shell completion | `internal/command/autocomplete` | P3 | Planned | Phase 12 |
@@ -154,7 +154,7 @@ which is not installed.
 | `guests/tinycore` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
 | `guests/trisquel` | Guest detection and capabilities | `internal/guest` | P3 | Planned | Phase 6 |
 | `guests/ubuntu` | Guest detection and capabilities | `internal/guest` | P1 | Partially Implemented | Phase 6; tested against a fake guest only |
-| `guests/windows` | Guest detection and capabilities | `internal/guest` | P2 | Planned | Phase 9 |
+| `guests/windows` | Guest detection and capabilities | `internal/guest` | P2 | Partially Implemented | Phase 9; halt, hostname, restart, shared folders; no networks, rsync, keys or SMB; **never run against real Windows** |
 
 ## Hosts
 
@@ -178,7 +178,7 @@ which is not installed.
 
 | Ruby Component | Responsibility | Go Package | Priority | Status | Notes |
 |---|---|---|---|---|---|
-| `provisioners/shell` | Run scripts | `internal/provision` | P0 | Partially Implemented | Phase 6; no PowerShell or `ftp` URLs |
+| `provisioners/shell` | Run scripts | `internal/provision` | P0 | Partially Implemented | Phase 6; PowerShell and batch in Windows guests since Phase 9, **never run against real Windows**; no `ftp` URLs or interactive elevation |
 | `provisioners/file` | Upload files | `internal/provision` | P0 | Implemented | Phase 6 |
 | `provisioners/ansible` | Ansible host and guest mode | `internal/provision` | P2 | Partially Implemented | Phase 9, ADR-040; `ansible_local` run on an Alpine VirtualBox machine; `ansible`, pip and the other installs only against fakes; no WinRM |
 | `provisioners/chef` | Chef | `internal/provisioner/chef` | P3 | Planned | Phase 9 |

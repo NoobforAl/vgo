@@ -1,7 +1,8 @@
 // Package guest is what vgo can do with the operating system inside a machine.
 // It knows Alpine, Debian, Ubuntu, the Red Hat family, SUSE, Arch and Amazon
 // Linux. Any other Linux is the guest "linux", which has everything but the
-// setup of networks. Other systems are not supported.
+// setup of networks. Windows is reached with WinRM only, and has no setup of
+// networks, rsync or login by key. Other systems are not supported.
 //
 // Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
 // SPDX-License-Identifier: MIT
@@ -42,11 +43,18 @@ const (
 var (
 	ErrExplicitNotDetected = apperr.New("guest_explicit_not_detected",
 		"The guest %{value} of config.vm.guest is not supported yet; accepted: linux, alpine, "+
-			"debian, ubuntu, redhat (or rhel), centos, rocky, alma, fedora, suse, arch, amazon").
+			"debian, ubuntu, redhat (or rhel), centos, rocky, alma, fedora, suse, arch, amazon,\n"+
+			"and windows with config.vm.communicator = \"winrm\"").
 		WithClass("Vagrant::Errors::GuestExplicitNotDetected")
 	ErrNotDetected = apperr.New("guest_not_detected",
-		"The guest operating system of the machine could not be detected! vgo supports Linux guests only so far.").
+		"The guest operating system of the machine could not be detected! vgo supports Linux guests,\n"+
+			"and Windows guests with config.vm.communicator = \"winrm\".").
 		WithClass("Vagrant::Errors::GuestNotDetected")
+	ErrNotWindows = apperr.New("guest_not_windows",
+		"The \"winrm\" communicator reaches Windows only, and config.vm.guest is %{value}.").
+		WithClass("Vagrant::Errors::GuestExplicitNotDetected")
+	ErrWindowsUnsupported = apperr.New(apperr.CodeUnsupported,
+		"%{what} is not supported in a Windows guest.")
 	ErrCommand = apperr.New("guest_command_failed",
 		"A command in the guest (%{what}) ended with status %{status}: %{output}")
 	ErrPublicKey = apperr.New("guest_bad_public_key",

@@ -156,6 +156,14 @@ func (f *fragment) finalize(env *Environment) *Config {
 	v.HyperV = compileHyperV(f.hyperv)
 
 	cfg.SSH.finalize()
+	cfg.WinRM.finalize()
+	cfg.RDP.finalize()
+	// Scrubbed from everything vgo prints. The password every box has is not.
+	if cfg.UsesWinRM() {
+		if p := cfg.WinRM.Password.V; p != "" && p != defaultWinRMPassword {
+			env.sensitive = append(env.sensitive, p)
+		}
+	}
 	cfg.Vagrant.finalize()
 	return &cfg
 }

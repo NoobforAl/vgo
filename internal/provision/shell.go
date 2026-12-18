@@ -61,7 +61,9 @@ func checksums(s *config.Shell) []checksum {
 	return out
 }
 
-func checkShell(p *config.Provisioner) error {
+// checkShell refuses what cannot be done. windows says that the script runs in
+// a Windows guest.
+func checkShell(p *config.Provisioner, windows bool) error {
 	s := p.Shell
 	invalid := func(reason string) error {
 		return ErrInvalid.With("provisioner", label(p)).With("reason", reason)
@@ -69,11 +71,20 @@ func checkShell(p *config.Provisioner) error {
 	unsupported := func(what, reason string) error {
 		return ErrUnsupported.With("provisioner", label(p)).With("what", what).With("reason", reason)
 	}
+	const windowsOnly = "It applies to Windows guests, which are reached with the winrm communicator."
 	if v, ok := s.PowershellArgs.Get(); ok && v != defaultPowershellArgs {
-		return unsupported("powershell_args", "vgo has no Windows guests.")
+		if !windows {
+			return unsupported("powershell_args", windowsOnly)
+		}
+		if strings.ContainsFunc(v, unicode.IsControl) {
+			return invalid("powershell_args must not hold control characters")
+		}
 	}
 	if s.Interactive.V {
-		return unsupported("powershell_elevated_interactive", "vgo has no Windows guests.")
+		if !windows {
+			return unsupported("powershell_elevated_interactive", windowsOnly)
+		}
+		return unsupported("powershell_elevated_interactive", "vgo runs elevated scripts without a desktop.")
 	}
 	path, hasPath := s.Path.Get()
 	remote := hasPath && remoteScript.MatchString(path)
@@ -102,8 +113,11 @@ func checkShell(p *config.Provisioner) error {
 		return invalid("upload_path must not hold control characters")
 	case strings.HasPrefix(upload, "~"):
 		return invalid("upload_path must not start with \"~\"; the script may run as another user")
-	case strings.HasSuffix(upload, "/"):
-		return invalid("upload_path must name a file, not end with \"/\"")
+	case strings.HasSuffix(upload, "/"), windows && strings.HasSuffix(upload, `\`):
+		return invalid("upload_path must name a file, not end with a separator")
+	}
+	if windows {
+		return checkWindowsShell(p)
 	}
 	return nil
 }
@@ -124,7 +138,11 @@ func (s provisioning) shell(ctx context.Context, t core.ProvisionTarget, p *conf
 
 	var failed error
 	if cfg.Path.State == config.Set || cfg.Inline.State == config.Set {
-		failed = s.script(ctx, t, p)
+		script := s.script
+		if t.Machine.Config().UsesWinRM() {
+			script = s.windowsScript
+		}
+		failed = script(ctx, t, p)
 		// As in Vagrant, a script that failed still leads to the restart.
 		if failed != nil && !errors.Is(failed, ErrBadExit) {
 			return failed
@@ -294,12 +312,17 @@ func (s provisioning) script(ctx context.Context, t core.ProvisionTarget, p *con
 		shown = "script: " + name
 	}
 	ui.Detail("Running: " + shown)
+	return runScript(ctx, t, commandLine(cfg, uploaded), cfg.Privileged.Or(true))
+}
 
+// runScript runs the command of an uploaded script and shows what it says.
+func runScript(ctx context.Context, t core.ProvisionTarget, line string, privileged bool) error {
+	ui := t.Machine.UI()
 	var mu sync.Mutex
 	stdout := &lineWriter{mu: &mu, say: ui.Detail}
 	stderr := &lineWriter{mu: &mu, say: ui.Detail}
 	status, err := t.Communicator.Execute(ctx, core.GuestCommand{
-		Line: commandLine(cfg, uploaded), Sudo: cfg.Privileged.Or(true), Stdout: stdout, Stderr: stderr,
+		Line: line, Sudo: privileged, Stdout: stdout, Stderr: stderr,
 	})
 	stdout.flush()
 	stderr.flush()

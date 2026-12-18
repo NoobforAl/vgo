@@ -56,6 +56,9 @@ type Options struct {
 	DetectGuest  func(ctx context.Context, c core.Communicator, configured string) (core.Guest, error)
 	SecureAccess func(ctx context.Context, m core.MachineContext, c core.Communicator, g core.Guest) error
 	InsecureKeys func() ([]string, error)
+	// ConnectWinRM is the WinRM side, for Windows guests. Without it they are
+	// refused.
+	ConnectWinRM func(m core.MachineContext, ports core.LoopbackForwarder) (core.Communicator, error)
 	// Folders and Provisioning carry out the synced folders and provisioners of
 	// a machine. Both are required.
 	Folders      core.Folders

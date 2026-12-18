@@ -34,6 +34,7 @@ func (e *Environment) Validate() source.Diagnostics {
 			c.vm(&m.Config.VM)
 			c.ssh("ssh", &m.Config.SSH.SSHConnect)
 			c.ssh("ssh.default", &m.Config.SSH.Default)
+			c.winrm(m.Config)
 			c.triggers(m.Config.Trigger)
 		}
 		// Some checks walk maps, so order by position to be repeatable.

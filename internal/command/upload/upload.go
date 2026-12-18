@@ -47,6 +47,9 @@ var (
 		WithClass("Vagrant::Errors::CLIInvalidUsage")
 	errUsage = apperr.New(apperr.CodeInvalidOptions, "%{help}").
 			WithClass("Vagrant::Errors::CLIInvalidUsage")
+	errNeedsPOSIX = apperr.New(apperr.CodeUnsupported,
+		"--temporary and --compress are not supported for a Windows guest yet; upload\n"+
+			"without them.")
 	errGuestCommand = apperr.New("upload_guest_command_failed",
 		"A command in the guest to finish the upload ended with status %{status}: %{output}")
 )
@@ -194,6 +197,9 @@ func transfer(ctx context.Context, inv *cli.Invocation, m *core.Machine,
 			err = fmt.Errorf("close the connection to machine %q: %w", m.Name(), closeErr)
 		}
 	}()
+	if m.Config().UsesWinRM() && (o.temporary || o.compression != "") {
+		return "", errNeedsPOSIX
+	}
 
 	if o.temporary || o.compression != "" {
 		// The commands below need a POSIX system, which this makes sure of.
@@ -211,6 +217,9 @@ func transfer(ctx context.Context, inv *cli.Invocation, m *core.Machine,
 	}
 	inv.UI.Info("Uploading " + source + " to " + destination)
 	from := source
+	if m.Config().UsesWinRM() {
+		destination = strings.ReplaceAll(destination, `\`, "/")
+	}
 	// The contents of a directory go to the destination, not the directory
 	// into it.
 	if directory && !strings.HasSuffix(from, ".") {

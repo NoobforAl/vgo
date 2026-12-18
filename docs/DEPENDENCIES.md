@@ -4,8 +4,9 @@
 `x/term` v0.49.0. Every other entry below is a proposal that is added in the phase
 that first needs it, after a re-check.
 
-`govulncheck` has not run yet: `vuln.go.dev` answered `403 Forbidden` from this
-machine.
+`govulncheck` ran on 2026-12-14, after earlier `403 Forbidden` answers: it
+reports nothing in any module. It reports findings in the standard library of
+Go 1.27.4, which are fixed in 1.27.5.
 
 Checked 2026-12-12: versions and Go requirement from `go list -m`, licence from
 the downloaded module's licence file, activity from the GitHub API, advisories
@@ -27,17 +28,33 @@ from OSV for the listed version.
 | `github.com/jlaffaye/ftp` | v0.2.4 | ISC | 1.20 | 2026-08-22 (release) | 9 | FTP for `push`; the standard library has no FTP client. |
 | `github.com/sourcegraph/jsonrpc2` | v0.2.5 | MIT | 1.12 | 2026-12-02 (release) | 9 | JSON-RPC 2.0 between vgo and its plugins; `net/rpc` calls one way only. Plugins built with `pkg/sdk` include it. |
 | `github.com/moby/moby/client` | v0.6.4 | Apache-2.0 | 1.25 | 2026-12-10 (release) | 8 | Docker Engine API (ADR-030). Brings `moby/moby/api` v1.57.1, `containerd/errdefs` v1.0.0 (both used directly) and the modules listed below. |
-| `github.com/masterzen/winrm` | v0.0.0-20261203182748-da935e8e1142 | Apache-2.0 | 1.24.0 | 2026-12-03 | 9 | WinRM client. **Has no tagged release**, so pin the commit. |
+| `github.com/masterzen/winrm` | v0.0.0-20261203182748-da935e8e1142 | Apache-2.0 | 1.24.0 | 2026-12-03 | 9 | WinRM client (ADR-042). **Has no tagged release**, so the commit is pinned. Brings the modules listed below. |
 | `github.com/hashicorp/go-plugin` | v1.8.0 | MPL-2.0 | 1.24 | 2026-11-22 | 10 | Out-of-process plugins. Brings in gRPC; re-evaluate its size before adopting. |
 
 None of these repositories is archived. OSV listed no advisory for any version
 above when it was checked (`memguard` was added later, see its row).
 
+The WinRM library also brings these, with the licences read in the downloaded
+modules (2026-12-14):
+
+| Module | Version | Licence |
+|---|---|---|
+| `masterzen/simplexml` | v0.0.0-20190410153822-31eea3082786 | Apache-2.0 |
+| `Azure/go-ntlmssp` | v0.1.2-0.20261111092545-5846b35b583b | MIT |
+| `ChrisTrenkamp/goxpath` | v0.0.0-20210404020558-97928f7e12b6 | MIT |
+| `gofrs/uuid` | v4.4.0+incompatible | MIT |
+| `jcmturner/gokrb5/v8` | v8.4.4 | Apache-2.0 |
+| `jcmturner/aescts/v2`, `dnsutils/v2`, `goidentity/v6`, `rpc/v2` | v2.0.0, v2.0.0, v6.0.1, v2.0.3 | Apache-2.0 |
+| `jcmturner/gofork` | v1.7.6 | BSD-3-Clause |
+| `hashicorp/go-uuid` | v1.0.3 | MPL-2.0 |
+| `golang.org/x/net` | v0.65.0 | BSD-3-Clause |
+
+It also uses `golang.org/x/crypto` and `x/text`, which were there already.
+
 Installed so far: `pflag`, `x/sys`, `x/term`, `hcl`, `go-cty` and `flock`. HCL also builds
 in `agext/levenshtein` v1.2.3 (Apache-2.0), `apparentlymart/go-textseg` v17.0.1
 (MIT), `mitchellh/go-wordwrap` v1.0.1 (MIT) and `golang.org/x/text` v0.45.0
-(BSD-3-Clause). **`govulncheck` has not passed for any of these**: the database
-answered `403 Forbidden`, so the rule below is not met yet.
+(BSD-3-Clause).
 
 The Docker library also builds in, at the versions in `go.mod`:
 `Microsoft/go-winio` and `felixge/httpsnoop` (MIT); `containerd/errdefs/pkg`,

@@ -345,6 +345,21 @@ func (p *provider) ForwardedPorts(context.Context) ([]core.ForwardedPort, error)
 	return slices.Clone(p.world.ports), nil
 }
 
+// LoopbackPort implements core.LoopbackForwarder with the ports of SetPorts.
+func (p *provider) LoopbackPort(_ context.Context, guest int) (int, bool, error) {
+	if p.world.state(p.m.ID()) != Running {
+		return 0, false, nil
+	}
+	p.world.mu.Lock()
+	defer p.world.mu.Unlock()
+	for _, f := range p.world.ports {
+		if f.Guest == guest {
+			return f.Host, true, nil
+		}
+	}
+	return 0, true, nil
+}
+
 func (p *provider) Action(name action.Name) (action.Chain, bool) {
 	w := p.world
 	switch name {

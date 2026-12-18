@@ -13,7 +13,10 @@ var _ core.ScriptRunner = (*provider)(nil)
 // trigger.
 func (p *provider) RunScript(ctx context.Context, script *config.Provisioner) error {
 	access := core.ScriptAccess{
-		Connect: p.Connect, SSHInfo: p.SSHInfo, DetectGuest: p.DetectGuest, Provisioning: p.Provisioning,
+		SSHInfo: p.SSHInfo, DetectGuest: p.DetectGuest, Provisioning: p.Provisioning,
+		Connect: func(m core.MachineContext, _ func(context.Context) (*core.SSHInfo, error)) (core.Communicator, error) {
+			return p.connect(m)
+		},
 	}
 	return access.Run(ctx, p.m, script) //nolint:wrapcheck // says what failed
 }

@@ -800,6 +800,91 @@ The ftp push is tested against servers in the tests and OpenSSH's
 `sftp-server`, not against a public server; heroku is tested with a fake git
 only.
 
+## ADR-042 Windows guests over WinRM (Accepted)
+
+Context: Phase 9 asks for Windows guests. There is no Windows box here, so
+nothing of this has run against a real Windows machine.
+
+Decision:
+
+- WinRM, NTLM and NTLM message sealing are spoken by `github.com/masterzen/winrm`
+  (see `DEPENDENCIES.md`). RDP and PowerShell remoting are not spoken at all:
+  `vgo rdp` starts `mstsc` and `vgo powershell` starts `powershell`.
+- `config.vm.communicator = "winrm"`, `config.winrm` and `config.rdp` work in
+  both formats. Only the VirtualBox provider takes it; Hyper-V and Docker refuse.
+
+What goes over the network:
+
+| `winrm.transport` | Connection | Protected |
+|---|---|---|
+| `negotiate` (default) | HTTP, NTLM | The password is not sent; messages are sealed. NTLM and RC4 are old |
+| `plaintext` | HTTP, Basic | **Nothing.** Password, commands, output and files are in clear text. vgo warns |
+| `ssl` | HTTPS, Basic | TLS. `ssl_peer_verification = false` warns |
+
+`kerberos` is an error. `ssl` needs Basic authentication allowed in the machine.
+No proxy from the environment is used.
+
+What vgo adds around the library, in `internal/communicator/winrm`:
+
+- Questions for output use a connection of their own, so that with NTLM, which is
+  bound to one connection, they do not hold up input and termination.
+- A SOAP fault is an error. The library asks again at once, for ever, when a
+  question for output is answered with one.
+- Ctrl-C sends the terminate signal to the command in the machine.
+- `winrm.timeout` is how long the machine may give no answer at all.
+- Commands go as `-Command` with the script in base64, not as
+  `-EncodedCommand`, with which Windows PowerShell writes errors as CLIXML.
+  A script too long for a command line, or with a secret, goes on standard input.
+- Privileged commands run as a scheduled task, as Vagrant does with the
+  `winrm-elevated` gem. The password goes on standard input, not on a command
+  line. An interrupted task is stopped and removed.
+- The library cannot copy files, and `packer-community/winrmcp` is unmaintained.
+  A PowerShell script takes or gives the file as base64 lines on standard input
+  or output, and checks it with SHA-256. These lines are our own format between
+  two halves of vgo; the protocol under them is the library's.
+
+What differs from Vagrant:
+
+- A box may set `winrm.username`, `password` and the rest, but not `winrm.host`
+  or `winrm.port`, which say where the password is sent (as ADR-034).
+- The address does not look at `config.ssh`. With nothing forwarded to
+  `guest_port` and no `winrm.port`, it is an error; Vagrant tries the default
+  port of the host, where the host's own WinRM may listen.
+- `winrm.codepage` is an error (vgo always uses UTF-8). `max_tries` counts the
+  tries to open a shell. A password other than "vagrant" is masked in output,
+  also in `winrm-config`.
+- Shell provisioner: values of `env` and items of a list `args` arrive as
+  written; one string of `args` is PowerShell, as in Vagrant. A `.ps1` with
+  characters outside ASCII gets a UTF-8 mark unless `binary` is set.
+  `powershell_elevated_interactive` is an error.
+- Shared folders are links to `\\vboxsvr\NAME`, as in Vagrant, but vgo fails
+  when the share cannot be reached. `owner`, `group`, `mount_options` and the
+  `rsync` type are errors.
+- Refused before the machine is made: networks with `auto_config` (vgo does not
+  set up networks in Windows), a hostname with a dot, `cloud_init`, a guest
+  other than `windows`, and the `docker`, `podman`, `ansible` and
+  `ansible_local` provisioners. No key is inserted.
+- `upload --temporary` and `--compress` are errors. `ssh` and `ssh-config` do
+  not work for a winrm machine.
+- `vgo powershell` does not change `TrustedHosts` of the host; it prints the
+  command. The password reaches the local PowerShell in its environment.
+- `vgo rdp` runs on Windows hosts only and uses `rdp.username` when written.
+  As Vagrant does, it stores the password with `cmdkey`, on a command line, and
+  says how to remove it.
+- `winssh` is not built: the SSH communicator runs `bash` and copies with `cat`,
+  so Windows would need its own commands and transfer. `config.winssh` and
+  `config.windows` are errors.
+
+Tested against a fake WinRM endpoint, which takes Basic authentication only, and
+a fake VirtualBox. On Windows, tests also run the PowerShell that vgo sends with
+the local Windows PowerShell, with a fake task scheduler. The NTLM handshake and
+sealing, the real task scheduler, renaming, restarting, the shared folder links,
+RDP and remoting have never run.
+
+Consequences: a Windows box that works with Vagrant may still fail; expect
+fixes at the first real run. NTLM brings Kerberos modules into the binary,
+which vgo does not use.
+
 ## Open questions
 
 1. The pasted spec stops partway through D1. Is there a D2 or later?

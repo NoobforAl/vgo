@@ -166,9 +166,14 @@ func selected(p *config.Provisioner, only []string, provisioned bool) bool {
 
 // check refuses what vgo cannot carry out.
 func (s provisioning) check(m core.MachineContext, p *config.Provisioner) error {
+	windows := m.Config().UsesWinRM()
+	linuxOnly := p.Container != nil || p.Ansible != nil
 	switch {
+	case windows && linuxOnly:
+		return ErrUnsupported.With("provisioner", label(p)).With("what", fmt.Sprintf("the type %q", p.Type)).
+			With("reason", "vgo runs it in Linux guests only, and this one is reached with winrm.")
 	case p.Type == typeShell && p.Shell != nil:
-		return checkShell(p)
+		return checkShell(p, windows)
 	case p.Type == typeFile && p.File != nil:
 		return checkFile(p)
 	case (p.Type == typeDocker || p.Type == typePodman) && p.Container != nil:

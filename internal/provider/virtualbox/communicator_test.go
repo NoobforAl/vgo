@@ -149,10 +149,10 @@ func TestNoneCommunicatorTakesEarlierSharesAway(t *testing.T) {
 }
 
 func TestOtherCommunicatorsAreRefused(t *testing.T) {
-	h := newHarness(t, configured(`config.vm.communicator = "winrm"`))
+	h := newHarness(t, configured(`config.vm.communicator = "winssh"`))
 	h.addBox()
 	_, err := h.run("up")
-	if !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), `"winrm"`) {
+	if !errors.Is(err, ErrUnsupported) || !strings.Contains(err.Error(), `"winssh"`) {
 		t.Errorf("up = %v", err)
 	}
 }

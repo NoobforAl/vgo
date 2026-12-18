@@ -33,6 +33,11 @@ type Command struct {
 	// ended or was killed, while something it started still holds it open. Zero
 	// waits as long as it takes.
 	WaitDelay time.Duration
+	// Detach starts a program with its own window, such as a remote desktop
+	// client, and does not wait for it: Run returns once it has started, and
+	// cancelling the context later does not end it. Nothing of its input or
+	// output is connected.
+	Detach bool
 }
 
 // Result is the outcome of a program that ran.
@@ -64,6 +69,9 @@ func (Exec) LookPath(name string) (string, error) {
 
 // Run starts the program and waits for it.
 func (Exec) Run(ctx context.Context, c Command) (Result, error) {
+	if c.Detach {
+		return Result{}, detach(ctx, c)
+	}
 	cmd := exec.CommandContext(ctx, c.Path, c.Args...)
 	cmd.Dir = c.Dir
 	if len(c.Env) > 0 {
@@ -101,4 +109,24 @@ func (Exec) Run(ctx context.Context, c Command) (Result, error) {
 		return res, fmt.Errorf("run %s: %w", c.Path, err)
 	}
 	return res, nil
+}
+
+// detach starts the program and leaves it to run.
+func detach(ctx context.Context, c Command) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("run %s: %w", c.Path, ctx.Err())
+	}
+	// The program outlives the command of vgo that started it.
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), c.Path, c.Args...)
+	cmd.Dir = c.Dir
+	if len(c.Env) > 0 {
+		cmd.Env = append(os.Environ(), c.Env...)
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("start %s: %w", c.Path, err)
+	}
+	if err := cmd.Process.Release(); err != nil {
+		return fmt.Errorf("let go of %s: %w", c.Path, err)
+	}
+	return nil
 }

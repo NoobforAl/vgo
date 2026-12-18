@@ -34,6 +34,9 @@ func checkFile(p *config.Provisioner) error {
 // file copies a file or a directory into the machine.
 func (s provisioning) file(ctx context.Context, t core.ProvisionTarget, p *config.Provisioner) error {
 	source, destination := p.File.Source.V, p.File.Destination.V
+	if t.Machine.Config().UsesWinRM() {
+		destination = strings.ReplaceAll(destination, `\`, "/")
+	}
 	from, err := s.hostPath(t.Machine.ProjectDir(), source)
 	if err != nil {
 		return err

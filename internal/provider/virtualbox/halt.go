@@ -141,8 +141,12 @@ func (p *provider) gracefulHalt() action.Step {
 func (p *provider) askToHalt(ctx context.Context, s *session) bool {
 	u := s.m.UI()
 	notReady := func(cause error) bool {
+		how := "SSH"
+		if s.m.Config().UsesWinRM() {
+			how = "WinRM"
+		}
 		message := "Guest communication could not be established! This is usually because\n" +
-			"SSH is not running, the authentication information was changed,\n" +
+			how + " is not running, the authentication information was changed,\n" +
 			"or some other networking issue. vgo will force halt, if capable."
 		if cause != nil {
 			message += "\n" + cause.Error()
@@ -150,7 +154,7 @@ func (p *provider) askToHalt(ctx context.Context, s *session) bool {
 		u.Detail(message)
 		return false
 	}
-	c, err := p.Connect(s.m, p.SSHInfo)
+	c, err := p.connect(s.m)
 	if err != nil {
 		return notReady(err)
 	}

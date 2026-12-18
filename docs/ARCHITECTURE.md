@@ -77,7 +77,7 @@ A package is created only when the phase that needs it starts.
 | `internal/syncedfolder`, `internal/provisioner` | Folder implementations and provisioners | 6 |
 | `internal/provider/{docker,hyperv}` | Further providers | 8 |
 | `internal/trigger`, `internal/push` | Triggers and push strategies | 9 |
-| `internal/communicator/{winrm,winssh}` | Windows guests | 9 |
+| `internal/communicator/winrm` | Windows guests (ADR-042); `winssh` is not built | 9 |
 | `internal/logging` | `slog` handler writing Vagrant's log line format | 1 |
 | `internal/secrets` | Mask secrets in output and logs | 1 |
 | `internal/doctor` | Read-only environment checks | 1 |

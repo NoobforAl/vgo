@@ -25,6 +25,9 @@ fi`
 // Detect returns the guest of the machine behind c. configured is
 // config.vm.guest; when it is "", the machine is asked.
 func Detect(ctx context.Context, c core.Communicator, configured string) (core.Guest, error) {
+	if _, ok := c.(core.PowerShellCommunicator); ok {
+		return detectWindows(ctx, c, configured)
+	}
 	if configured != "" {
 		name := strings.TrimPrefix(configured, ":")
 		if name == "rhel" {
@@ -45,6 +48,25 @@ func Detect(ctx context.Context, c core.Communicator, configured string) (core.G
 		return nil, ErrNotDetected
 	}
 	return newGuest(identify(out.String())), nil
+}
+
+// detectWindows is Detect for a machine whose commands are PowerShell.
+func detectWindows(ctx context.Context, c core.Communicator, configured string) (core.Guest, error) {
+	switch strings.TrimPrefix(configured, ":") {
+	case Windows:
+		return newWindows(), nil
+	case "":
+	default:
+		return nil, ErrNotWindows.With("value", configured)
+	}
+	status, err := c.Execute(ctx, core.GuestCommand{Line: windowsProbe})
+	if err != nil {
+		return nil, err
+	}
+	if status != 0 {
+		return nil, ErrNotDetected
+	}
+	return newWindows(), nil
 }
 
 // identify names the system from what probe printed. The more particular

@@ -15,8 +15,10 @@ import (
 	"github.com/NoobforAl/vgo/internal/command/initcmd"
 	"github.com/NoobforAl/vgo/internal/command/packagecmd"
 	"github.com/NoobforAl/vgo/internal/command/port"
+	"github.com/NoobforAl/vgo/internal/command/powershell"
 	"github.com/NoobforAl/vgo/internal/command/provider"
 	provisioncmd "github.com/NoobforAl/vgo/internal/command/provision"
+	"github.com/NoobforAl/vgo/internal/command/rdp"
 	"github.com/NoobforAl/vgo/internal/command/reload"
 	"github.com/NoobforAl/vgo/internal/command/resume"
 	"github.com/NoobforAl/vgo/internal/command/rsync"
@@ -28,7 +30,9 @@ import (
 	"github.com/NoobforAl/vgo/internal/command/suspend"
 	"github.com/NoobforAl/vgo/internal/command/up"
 	"github.com/NoobforAl/vgo/internal/command/upload"
+	winrmcmd "github.com/NoobforAl/vgo/internal/command/winrm"
 	"github.com/NoobforAl/vgo/internal/communicator/ssh"
+	"github.com/NoobforAl/vgo/internal/communicator/winrm"
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/download"
 	"github.com/NoobforAl/vgo/internal/guest"
@@ -78,6 +82,7 @@ func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Pr
 			Platform: host, Runner: process.Exec{}, Home: home, Boxes: boxes, Progress: progress, Scrubber: scrubber,
 			Connect: ssh.Connect, DetectGuest: guest.Detect, SecureAccess: ssh.SecureAccess,
 			InsecureKeys: insecureKeys, Folders: folders, Provisioning: provisioning,
+			ConnectWinRM: winrm.Connect,
 		}),
 		docker.Descriptor(docker.Options{
 			Platform: host, Runner: process.Exec{}, Home: home, Progress: progress, Scrubber: scrubber,
@@ -107,5 +112,6 @@ func machineCommands(r *plugin.Registry) []cli.Command {
 		reload.Command(r), suspend.Command(r), resume.Command(r), snapshot.Command(r),
 		port.Command(r), globalstatus.Command(r), packagecmd.Command(r),
 		dockerexec.Command(r), dockerlogs.Command(r), dockerrun.Command(r),
+		winrmcmd.Command(r), winrmcmd.ConfigCommand(r), powershell.Command(r), rdp.Command(r, ssh.Connect),
 	}
 }

@@ -9,6 +9,11 @@ real machine. NFS and SMB folders are not supported.
 
 There is also a Hyper-V provider, but **it has never run against real Hyper-V**.
 
+Windows guests on VirtualBox over WinRM (`winrm`, `winrm-config`, `powershell`,
+`rdp`, PowerShell provisioning) are written and tested against fakes, but **have
+never run against real Windows**. With `winrm.transport = "plaintext"` nothing
+is encrypted. See ADR-042 in [docs/DECISIONS.md](docs/DECISIONS.md).
+
 - `init`, `up`, `status`, `ssh`, `ssh-config`, `halt`, `destroy`, `provider`
 - `reload`, `suspend`, `resume`, `snapshot`, `port`, `global-status`; most also
   take a machine ID from `global-status`, from any directory

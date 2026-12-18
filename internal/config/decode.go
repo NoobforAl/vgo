@@ -93,6 +93,8 @@ func merged(layers []*fragment) *fragment {
 func (f *fragment) merge(src *fragment) {
 	f.cfg.VM.merge(&src.cfg.VM)
 	f.cfg.SSH.merge(&src.cfg.SSH)
+	winrmFields.merge(&f.cfg.WinRM, &src.cfg.WinRM)
+	rdpFields.merge(&f.cfg.RDP, &src.cfg.RDP)
 	vagrantFields.merge(&f.cfg.Vagrant, &src.cfg.Vagrant)
 	f.cfg.Trigger.merge(&src.cfg.Trigger)
 
@@ -161,8 +163,8 @@ func (d *decoder) block(nodes []source.Node, where place) *fragment {
 
 // namespaces that Vagrant has and vgo does not yet read.
 var namespaces = map[string]string{
-	"winrm": "planned for phase 9", "winssh": "planned for phase 9",
-	"windows": "planned for phase 9", "rdp": "planned for phase 9",
+	"winssh":  "not built; Windows guests are reached with the winrm communicator",
+	"windows": "not built",
 	"package": "planned for phase 7", "smb": "planned for phase 6",
 	"nfs": "planned for phase 6", "solaris": "not planned",
 	"solaris11": "not planned", "smartos": "not planned",
@@ -176,7 +178,7 @@ func (d *decoder) unknown(path []string, pos source.Pos) {
 			return
 		}
 	}
-	d.errorf(pos, "unknown configuration key %q; the accepted namespaces are vm, ssh and vagrant", name)
+	d.errorf(pos, "unknown configuration key %q; the accepted namespaces are vm, ssh, winrm, rdp and vagrant", name)
 }
 
 // unsupported vm keys that Vagrant knows.
@@ -216,6 +218,13 @@ func (d *decoder) setting(f *fragment, s source.Setting) {
 		assign(d, sshFields, &f.cfg.SSH, "ssh", p[1], s.Value, s.Pos)
 	case len(p) == 3 && p[0] == "ssh" && p[1] == "default":
 		assign(d, connectFields, &f.cfg.SSH.Default, "ssh.default", p[2], s.Value, s.Pos)
+	case d.fromBox && len(p) == 2 && p[0] == "winrm" && slices.Contains(boxWinRMSettings, p[1]):
+		d.warnf(s.Pos, "config.%s in a box Vagrantfile is ignored, because it says where vgo connects; "+
+			"set it in your own Vagrantfile", strings.Join(p, "."))
+	case len(p) == 2 && p[0] == "winrm":
+		assign(d, winrmFields, &f.cfg.WinRM, "winrm", p[1], s.Value, s.Pos)
+	case len(p) == 2 && p[0] == "rdp":
+		assign(d, rdpFields, &f.cfg.RDP, "rdp", p[1], s.Value, s.Pos)
 	case len(p) == 2 && p[0] == "vagrant":
 		assign(d, vagrantFields, &f.cfg.Vagrant, "vagrant", p[1], s.Value, s.Pos)
 		d.vagrantNotes(&f.cfg.Vagrant, p[1], s.Pos)

@@ -154,6 +154,9 @@ func (p *provider) setHostname() action.Step {
 		}
 		s.task.Describe("Setting the hostname")
 		s.m.UI().Info("Setting hostname...")
+		if s.m.Config().UsesWinRM() {
+			s.m.UI().Detail("Windows restarts to take a new name, which takes a while.")
+		}
 		if err := setter.SetHostname(ctx, s.comm, name); err != nil {
 			return fmt.Errorf("set the hostname: %w", err)
 		}
@@ -210,9 +213,12 @@ func (p *provider) enable(ctx context.Context, s *session) error {
 	if err != nil {
 		return err
 	}
-	info, err := p.SSHInfo(ctx)
-	if err != nil {
-		return err
+	// Only rsync, which a Windows guest cannot have, goes over SSH by itself.
+	var info *core.SSHInfo
+	if !s.m.Config().UsesWinRM() {
+		if info, err = p.SSHInfo(ctx); err != nil {
+			return err
+		}
 	}
 	if err := p.Folders.Enable(ctx, core.FolderTarget{
 		Machine: s.m, Communicator: s.comm, Guest: guest, SSH: info,
@@ -260,7 +266,7 @@ func (p *provider) connectRunning() action.Step {
 		if request(r).Mode == core.ProvisionDisabled || len(cfg.VM.Provisioners) == 0 || noCommunicator(cfg) {
 			return next(ctx)
 		}
-		c, err := p.Connect(s.m, p.SSHInfo)
+		c, err := p.connect(s.m)
 		if err != nil {
 			return fmt.Errorf("set up the connection to the machine: %w", err)
 		}

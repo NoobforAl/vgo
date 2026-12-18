@@ -27,8 +27,8 @@ func (p *provider) unsupported(cfg *config.Config, vbox string) ([]string, error
 	if _, ok := vm.BaseAddress.Get(); ok {
 		add(vm.BaseAddress.Pos, "config.vm.base_address")
 	}
-	if c, ok := vm.Communicator.Get(); ok && c != "ssh" && c != communicatorNone {
-		add(vm.Communicator.Pos, "config.vm.communicator %q: only \"ssh\" and \"none\" work", c)
+	if c, ok := vm.Communicator.Get(); ok && c != "ssh" && c != communicatorNone && c != config.CommunicatorWinRM {
+		add(vm.Communicator.Pos, "config.vm.communicator %q: only \"ssh\", \"winrm\" and \"none\" work", c)
 	}
 	if len(vm.BoxDownloadOptions.V) > 0 {
 		add(vm.BoxDownloadOptions.Pos, "config.vm.box_download_options")
@@ -50,6 +50,7 @@ func (p *provider) unsupported(cfg *config.Config, vbox string) ([]string, error
 			}
 		}
 	}
+	p.unsupportedWindows(cfg, nics, add)
 	unsupportedDisks(vm, add)
 	unsupportedCloudInit(vm, add)
 	if vb := vm.VirtualBox; vb != nil {
