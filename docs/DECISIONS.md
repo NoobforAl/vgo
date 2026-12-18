@@ -847,6 +847,10 @@ What differs from Vagrant:
 
 - A box may set `winrm.username`, `password` and the rest, but not `winrm.host`
   or `winrm.port`, which say where the password is sent (as ADR-034).
+  A box may also set `transport`, `ssl_peer_verification` and `basic_auth_only`:
+  real Windows boxes need them. The connection only ever goes to the forwarded
+  port on this computer, which reaches the machine of that box, so what a box
+  chooses concerns its own machine. `plaintext` still warns.
 - The address does not look at `config.ssh`. With nothing forwarded to
   `guest_port` and no `winrm.port`, it is an error; Vagrant tries the default
   port of the host, where the host's own WinRM may listen.

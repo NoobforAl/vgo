@@ -241,6 +241,9 @@ Done when: each item is tested or listed as unsupported.
 - [ ] WinSSH: not built (ADR-042)
 - [ ] `chef`, `puppet`, `salt`, `cfengine` and `container` provisioners: not
       started
+- [ ] `TestVirtualBoxProvisioners` needs a fast network: on 2026-12-19 it was
+      cut off at 25 minutes with 34 of 36 Ansible packages installed; it took
+      about 2 minutes on 2026-12-14
 - [ ] Never run for real: `ansible` on the host (it does not run on Windows),
       `podman`, the Docker install commands, Ansible installs other than on
       Alpine, `push` to a public server or to Heroku
@@ -262,7 +265,8 @@ plugins are added after Phase 8.
 - [x] `cap` is not supported: vgo has no named capabilities (ADR-037)
 - [ ] Provider plugins: not started
 - [ ] Never run for real: plugins with Docker or Hyper-V machines
-- [ ] `plugin create` without `--sdk` works only once this code is pushed
+- [x] `plugin create` without `--sdk` fetches the SDK from GitHub, builds and
+      installs (tried 2026-12-19)
 
 ## Phase 11: libvirt and macOS
 
