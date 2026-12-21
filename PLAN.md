@@ -180,9 +180,9 @@ provisioner works end to end.
 - [x] Run for real (2026-12-21): a public network bridged to the LAN, a
       host-only network over DHCP, a reboot from a provisioner, and a Debian 12
       guest (hostname, static address, shared folder, halt and up)
+- [x] Creating a host-only network, which the test removes again (2026-12-22)
 - [ ] Never run for real: `rsync` (not installed here; fetching it was not
-      allowed in this session), creating a host-only network (needs
-      administrator), and guests other than Alpine and Debian
+      allowed in this session), and guests other than Alpine and Debian
 - [ ] Host to guest over the private network: not checked, a firewall on this
       machine forbids it (guest to guest works)
 - [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
@@ -219,7 +219,9 @@ reported as untested.
       machine (Docker 29.10.1, 2026-12-13); `-race` passes on Linux
 - [x] Hyper-V provider with embedded scripts, tested with a fake host
 - [x] VirtualBox integration tests still pass (2026-12-13)
-- [ ] **Hyper-V has never run against real Hyper-V** (needs administrator)
+- [ ] **Hyper-V has never run against real Hyper-V** (needs administrator):
+      `TestHyperVLifecycle` and `TestHyperVPlugins` are written and skip
+      without it; the box is `testboxes/generic-alpine319-4.3.12/hyperv-amd64.box`
 - [x] Run for real with Docker (2026-12-21): `expose`, `privileged`,
       `auto_correct`, `pull`, a DHCP network, `docker-exec -i` with piped input,
       `docker-run --detach`, `docker-logs --follow` ended by Ctrl-C, Ctrl-C

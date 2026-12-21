@@ -409,7 +409,7 @@ the author's computer. [PLAN.md](../PLAN.md) has the up-to-date list.
 - Windows guests (WinRM, PowerShell remoting, RDP): never against real Windows.
 - Guests other than Alpine Linux and Debian 12; BSD and rarer Linux guests are
   not supported.
-- `rsync` folders, creating a host-only network.
+- `rsync` folders.
 - Reaching the guest from the host over the private network (a firewall blocked
   the check; guest to guest works).
 - Docker: exec or run with a terminal (`-t`).
