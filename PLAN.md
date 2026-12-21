@@ -200,6 +200,11 @@ Done when: each command passes an integration test.
       communicator; machines by ID; differences are in ADR-035
 - [x] `make integration` passed on this machine (Alpine, 2026-12-12); `-race`
       passes on Linux
+- [ ] On 2026-12-22, while Hyper-V tests ran beside it, a machine restored by
+      `snapshot pop` never answered, and vgo kept waiting for 25 minutes,
+      longer than `boot_timeout` (5 minutes). Alone the test passes (pop in
+      17s), and a new unit test shows the SSH wait stops at its limit. Where the
+      time went is not known: the test log has no times
 - [x] Run for real (2026-12-21): `global-status --prune`, `suspend
       --all-global`, a DVD disk, waiting for cloud-init (on a box the test makes
       by installing cloud-init) and `package` of that machine, which leaves out

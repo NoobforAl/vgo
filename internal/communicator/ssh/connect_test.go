@@ -623,3 +623,36 @@ func TestSplitWindows(t *testing.T) {
 		}
 	}
 }
+
+// A frozen machine behind VirtualBox's NAT: the port takes the connection and
+// the system never answers. WaitReady gives up at the time limit, however
+// often it has to try.
+func TestWaitReadyStopsAtTheLimitWhenNothingAnswers(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+		}
+	}()
+	m := newMachine(t, func(cfg *config.SSH) { cfg.ConnectTimeout.V = 1; cfg.Password.V = "p" })
+	c := connectTestCommunicator(t, m, infoAt(l.Addr().(*net.TCPAddr).Port))
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	start := time.Now()
+	err = c.WaitReady(ctx)
+	elapsed := time.Since(start)
+	if !errors.Is(err, ErrNotReady) {
+		t.Errorf("WaitReady: %v", err)
+	}
+	if elapsed > 7*time.Second {
+		t.Errorf("WaitReady gave up after %s, the limit was 4s", elapsed)
+	}
+}
