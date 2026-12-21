@@ -148,9 +148,10 @@ is an error.
       `init`, `up`, `ssh -c`, `ssh-config`, `halt`, `up`, `destroy`
 - [ ] Not tried by hand: interactive `ssh`, Ctrl-C during a real `up`, and the
       progress bar in an interactive terminal
-- [ ] `internal/communicator/ssh` tests do not run on this Windows machine
-      (access to the test program is denied, probably by antivirus); they pass
-      on Linux
+- [x] `internal/communicator/ssh` tests: Kaspersky on this computer refuses to
+      start their test program (it scores the whole binary, no single test);
+      `make test-ssh-docker` runs them in a Linux container, where they pass
+      (2026-12-21)
 - [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 There is no `internal/host` package yet: the only host difference needed, key
@@ -176,9 +177,12 @@ provisioner works end to end.
       machines that reach each other
 - [ ] NFS and SMB folders: not started
 - [ ] BSD and rarer Linux guests: not started
-- [ ] Never run for real: `rsync` (not installed here), public and DHCP
-      networks, creating a host-only network, reboot from a provisioner, and
-      every guest but Alpine
+- [x] Run for real (2026-12-21): a public network bridged to the LAN, a
+      host-only network over DHCP, a reboot from a provisioner, and a Debian 12
+      guest (hostname, static address, shared folder, halt and up)
+- [ ] Never run for real: `rsync` (not installed here; fetching it was not
+      allowed in this session), creating a host-only network (needs
+      administrator), and guests other than Alpine and Debian
 - [ ] Host to guest over the private network: not checked, a firewall on this
       machine forbids it (guest to guest works)
 - [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
@@ -195,11 +199,10 @@ Done when: each command passes an integration test.
       communicator; machines by ID; differences are in ADR-035
 - [x] `make integration` passed on this machine (Alpine, 2026-12-12); `-race`
       passes on Linux
-- [ ] `global-status --prune` and `suspend --all-global`: fake provider only
-- [ ] Never run for real: waiting for cloud-init (the test box has none; its
-      seed image was read in the guest), DVD disks, `package` of a machine with
-      cloud-init
-- [ ] `internal/communicator/ssh` tests do not run on this Windows machine
+- [x] Run for real (2026-12-21): `global-status --prune`, `suspend
+      --all-global`, a DVD disk, waiting for cloud-init (on a box the test makes
+      by installing cloud-init) and `package` of that machine, which leaves out
+      the seed image
 
 ## Phase 8: Docker and Hyper-V
 
@@ -217,9 +220,14 @@ reported as untested.
 - [x] Hyper-V provider with embedded scripts, tested with a fake host
 - [x] VirtualBox integration tests still pass (2026-12-13)
 - [ ] **Hyper-V has never run against real Hyper-V** (needs administrator)
-- [ ] Never run for real with Docker: `expose`, `privileged`, `auto_correct`,
-      `pull`, DHCP networks, interactive or TTY exec, detached run, followed logs,
-      a remote engine, Ctrl-C during `up`
+- [x] Run for real with Docker (2026-12-21): `expose`, `privileged`,
+      `auto_correct`, `pull`, a DHCP network, `docker-exec -i` with piped input,
+      `docker-run --detach`, `docker-logs --follow` ended by Ctrl-C, Ctrl-C
+      during `up`, and a remote engine over TCP with TLS (Docker in Docker at
+      the network address of this computer)
+- [x] Found by the remote engine test: a synced folder with a Windows path is
+      now refused with a clear reason, where the engine said "invalid mode"
+- [ ] Never run for real with Docker: exec or run with a terminal (`-t`)
 
 ## Phase 9: Windows guests, triggers, push, other provisioners
 
@@ -241,12 +249,14 @@ Done when: each item is tested or listed as unsupported.
 - [ ] WinSSH: not built (ADR-042)
 - [ ] `chef`, `puppet`, `salt`, `cfengine` and `container` provisioners: not
       started
-- [ ] `TestVirtualBoxProvisioners` needs a fast network: on 2026-12-19 it was
-      cut off at 25 minutes with 34 of 36 Ansible packages installed; it took
-      about 2 minutes on 2026-12-14
+- [x] `TestVirtualBoxProvisioners` needs a fast network (cut off at 25 minutes
+      on 2026-12-19). `VGO_TEST_APK_MIRROR` now points it at a faster Alpine
+      mirror; without one it still depends on the line
+- [x] Run for real on Debian 12 (2026-12-21): the Docker install commands,
+      the Ansible install, and `podman` (installed by a shell provisioner: vgo
+      does not install Podman on Debian, ADR-040)
 - [ ] Never run for real: `ansible` on the host (it does not run on Windows),
-      `podman`, the Docker install commands, Ansible installs other than on
-      Alpine, `push` to a public server or to Heroku
+      `push` to a public server or to Heroku (no account)
 
 ## Phase 10: plugin SDK
 
@@ -264,7 +274,9 @@ plugins are added after Phase 8.
       kind was built, installed and used on a VirtualBox machine (2026-12-13)
 - [x] `cap` is not supported: vgo has no named capabilities (ADR-037)
 - [ ] Provider plugins: not started
-- [ ] Never run for real: plugins with Docker or Hyper-V machines
+- [x] A provisioner plugin on a Docker machine (2026-12-21); a synced folder
+      plugin is refused there with a clear reason, as ADR-036 says
+- [ ] Never run for real: plugins with Hyper-V machines
 - [x] `plugin create` without `--sdk` fetches the SDK from GitHub, builds and
       installs (tried 2026-12-19)
 
@@ -284,7 +296,26 @@ Deliverables: fuzzing campaign, shell completion, user documentation,
 `.goreleaser.yaml`, licence files (also of every dependency) in every archive.
 Done when: cross-compiled artefacts pass a smoke test on each target.
 
-- [ ] Not started
+- [x] `.goreleaser.yaml`: Windows, Linux and macOS, amd64 and arm64, CGO off;
+      zip on Windows, tar.gz elsewhere; `checksums.txt`; nothing published
+      (2026-12-21)
+- [x] Each archive has LICENSE, LICENSE.vagrant, NOTICE and `licenses/` with
+      the licence of every dependency and of Go; `make licenses` fails on a
+      missing licence or one off the allow list (2026-12-21)
+- [x] `make release-snapshot` and `make smoke`; CI builds and checks a snapshot
+      on Ubuntu (2026-12-21)
+- [x] Smoke test on this computer: windows/amd64 runs, linux/amd64 runs in
+      Docker; the other four checked by binary format only (2026-12-21)
+- [ ] Not run on macOS or on an arm64 computer
+- [x] Fuzzing: 16 targets, `make fuzz`; each ran 2 minutes; two bugs fixed,
+      in `Content-Range` and in `--machine-readable` (2026-12-21)
+- [x] Shell completion: `vgo autocomplete install|uninstall|script` for bash,
+      zsh, fish and PowerShell, made from the command table; the bash,
+      PowerShell 7 and Windows PowerShell scripts were run in those shells
+      (2026-12-21)
+- [ ] Completion: zsh and fish not run in a real shell (not installed here);
+      subcommands such as `box add` and machine names are not completed
+- [x] User guide: [docs/USER.md](docs/USER.md) (2026-12-21)
 
 ## Phase 13: machine size and host check
 

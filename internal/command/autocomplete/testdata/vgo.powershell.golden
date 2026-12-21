@@ -1,0 +1,45 @@
+# PowerShell completion for vgo. Made by "vgo autocomplete script powershell"; do not edit.
+Register-ArgumentCompleter -Native -CommandName 'vgo', 'vgo.exe' -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $global = @(@{w = '--color'; d = 'Enable color output'}, @{w = '--no-color'; d = 'Disable color output'}, @{w = '--machine-readable'; d = 'Enable machine readable output'}, @{w = '--debug'; d = 'Enable debug output'}, @{w = '--timestamp'; d = 'Enable timestamps on log output'}, @{w = '--debug-timestamp'; d = 'Enable debug output with timestamps'}, @{w = '--no-tty'; d = 'Enable non-interactive output'}, @{w = '--no-progress'; d = 'Turn off progress bars'}, @{w = '--log-file'; d = 'Write log output to a file'}, @{w = '--version'; d = 'Print the version and exit'}, @{w = '--help'; d = 'Print this help'})
+    $words = @{
+        '' = @(@{w = 'autocomplete'; d = 'manages autocomplete installation on host'}, @{w = 'box'; d = 'manages boxes: installation, removal, etc.'}, @{w = 'help'; d = 'shows the help for a subcommand'}, @{w = 'it'; d = 'a synopsis with ''quotes'' and a \ backslash'}, @{w = 'plugin'; d = 'manages plugins'}, @{w = 'plugins'; d = 'manages plugins'})
+        'help' = @(@{w = 'autocomplete'; d = 'manages autocomplete installation on host'}, @{w = 'box'; d = 'manages boxes: installation, removal, etc.'}, @{w = 'help'; d = 'shows the help for a subcommand'}, @{w = 'it'; d = 'a synopsis with ''quotes'' and a \ backslash'}, @{w = 'plugin'; d = 'manages plugins'}, @{w = 'plugins'; d = 'manages plugins'})
+        'autocomplete' = @(@{w = 'install'; d = 'Install completion in shell profiles'}, @{w = 'script'; d = 'Print the completion script of a shell'}, @{w = 'uninstall'; d = 'Remove completion from shell profiles'})
+        'autocomplete script' = @(@{w = 'bash'; d = 'Bash completion script'}, @{w = 'zsh'; d = 'Zsh completion script'}, @{w = 'fish'; d = 'Fish completion script'}, @{w = 'powershell'; d = 'PowerShell completion script'})
+    }
+    $flags = @{
+        '' = @()
+        'help' = @()
+        'autocomplete' = @()
+        'autocomplete install' = @(@{w = '--bash'; d = 'Install bash autocomplete'}, @{w = '--zsh'; d = 'Install zsh autocomplete'}, @{w = '--fish'; d = 'Install fish autocomplete'}, @{w = '--powershell'; d = 'Install powershell autocomplete'})
+        'autocomplete script' = @()
+        'autocomplete uninstall' = @(@{w = '--bash'; d = 'Remove bash autocomplete'}, @{w = '--zsh'; d = 'Remove zsh autocomplete'}, @{w = '--fish'; d = 'Remove fish autocomplete'}, @{w = '--powershell'; d = 'Remove powershell autocomplete'})
+    }
+    $before = @($commandAst.CommandElements | Select-Object -Skip 1 |
+        Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
+    if ($before.Count -gt 0 -and $before[-1] -eq '--log-file') { return }
+    $path = @()
+    $skip = $false
+    foreach ($w in $before) {
+        if ($skip) { $skip = $false; continue }
+        if ($w -eq '--log-file') { $skip = $true; continue }
+        if ($w.StartsWith('-')) { continue }
+        $path += $w
+    }
+    $path = $path -join ' '
+    if ($wordToComplete.StartsWith('-')) {
+        if (-not $flags.ContainsKey($path)) { $candidates = $global } else { $candidates = $flags[$path] + $global }
+        $kind = 'ParameterName'
+    } elseif ($words.ContainsKey($path)) {
+        $candidates = $words[$path]
+        $kind = 'ParameterValue'
+    } else {
+        return
+    }
+    foreach ($c in $candidates) {
+        if ($c.w.StartsWith($wordToComplete, [StringComparison]::OrdinalIgnoreCase)) {
+            [System.Management.Automation.CompletionResult]::new($c.w, $c.w, $kind, $c.d)
+        }
+    }
+}

@@ -448,7 +448,9 @@ func (f *fetch) finish(meta metadata, size int64) error {
 }
 
 // contentRange parses "bytes 10-19/20", "bytes 10-19/*" or "bytes */20". An
-// unknown start or total is -1.
+// unknown start or total is -1. The numbers are plain digits, and a range
+// must end where it can: start <= end < total. The header comes from the
+// server, so anything else is refused.
 func contentRange(value string) (start, total int64, ok bool) {
 	rest, found := strings.CutPrefix(value, "bytes ")
 	span, size, slash := strings.Cut(rest, "/")
@@ -456,22 +458,29 @@ func contentRange(value string) (start, total int64, ok bool) {
 		return -1, -1, false
 	}
 	start, total = -1, -1
-	var err error
 	if size != "*" {
-		if total, err = strconv.ParseInt(size, 10, 64); err != nil {
+		if total, ok = digits(size); !ok {
 			return -1, -1, false
 		}
 	}
 	if span != "*" {
-		first, _, dash := strings.Cut(span, "-")
-		if !dash {
-			return -1, -1, false
-		}
-		if start, err = strconv.ParseInt(first, 10, 64); err != nil {
+		first, last, dash := strings.Cut(span, "-")
+		end, okEnd := digits(last)
+		if start, ok = digits(first); !dash || !ok || !okEnd || end < start ||
+			(total >= 0 && end >= total) {
 			return -1, -1, false
 		}
 	}
 	return start, total, true
+}
+
+// digits reads a number of plain digits, without a sign or a leading zero.
+func digits(s string) (int64, bool) {
+	if s == "" || strings.Trim(s, "0123456789") != "" || (len(s) > 1 && s[0] == '0') {
+		return -1, false
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return n, err == nil
 }
 
 // Get fetches a small document, such as a box catalog, into memory. A body over

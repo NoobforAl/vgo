@@ -331,3 +331,18 @@ func TestInterrupt(t *testing.T) {
 		})
 	}
 }
+
+func TestCommandsListsAddedOnes(t *testing.T) {
+	app := NewApp()
+	if !app.Add(Command{Name: "zz-plugin", Aliases: []string{"zz"}}) {
+		t.Fatal("not added")
+	}
+	got := app.Commands()
+	names := make([]string, len(got))
+	for i, c := range got {
+		names[i] = c.Name
+	}
+	if !slices.IsSorted(names) || !slices.Contains(names, "zz-plugin") || !slices.Contains(names, "box") {
+		t.Errorf("Commands() = %q", names)
+	}
+}

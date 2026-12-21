@@ -143,6 +143,8 @@ own documentation. Each fix gets a test.
 | `box remove --architecture` never matches; box in-use check never matches by default | Compare one architecture type |
 | SSH readiness loop has no delay | Short backoff |
 | Looks only for `docker-compose` | Try `docker compose`, then `docker-compose` |
+| `--machine-readable` escapes only the data fields, so a machine name with a comma or line break splits a record (found by fuzzing) | The target and kind are escaped the same way |
+| A resumed download takes a loose `Content-Range` (signs, leading zeros, start after end) | Only plain digits with start ≤ end < total; anything else restarts the download |
 
 Alternatives: bug-for-bug compatibility.
 Consequences: documented differences from Vagrant.
@@ -521,6 +523,10 @@ Docker, where vgo differs from Vagrant:
   that carries it, and only networks and images vgo labelled. It does not forget
   a machine because the current Docker context points at another engine.
 - Private networks are IPv4 and are named `vgo_network[_<subnet>]`.
+- With an engine on another computer, a synced folder whose host path is a
+  Windows path (drive letter or UNC) is refused before the container is made:
+  that engine cannot use it, and a Linux engine only says "invalid mode".
+  Vagrant passes it on. Volumes are passed on as they are (2026-12-21).
 - Not supported: Compose, a Docker host VM, `link`, `git_repo`, registry login
   (the library does not read the CLI's credentials), public networks, synced
   folder types other than `docker`, disks, cloud-init, `suspend`, `snapshot`,

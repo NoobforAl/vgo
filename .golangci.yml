@@ -113,6 +113,9 @@ linters:
         linters: [bodyclose, errcheck, forbidigo, gosec, noctx]
       - path: ^cmd/
         linters: [forbidigo]
+      # Developer programs: they print and start other programs directly.
+      - path: ^tools/
+        linters: [forbidigo, depguard]
 
 formatters:
   enable:

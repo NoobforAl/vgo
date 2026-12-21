@@ -105,7 +105,7 @@ which is not installed.
 | `commands/winrm_config` | WinRM config output | `internal/command/winrm` | P3 | Partially Implemented | Phase 9; a password other than "vagrant" is masked; **never run against real Windows** |
 | `commands/cap` | Run a capability (debug) | - | - | Excluded | No named capabilities to run (ADR-037) |
 | `commands/plugin` | Manage plugins | `internal/command/plugin` | P1 | Partially Implemented | list, create, install, uninstall; no update, repair, expunge or license; Go plugins only |
-| `commands/autocomplete` | Install shell completion | `internal/command/autocomplete` | P3 | Planned | Phase 12 |
+| `commands/autocomplete` | Install shell completion | `internal/command/autocomplete` | P3 | Implemented | Phase 12; `install` with `-b`/`-z` as in Vagrant, plus `--fish`, `--powershell`, `uninstall` and `script`; the profile block runs `vgo autocomplete script`; zsh and fish scripts not run in a real shell |
 | `commands/cloud` | Hosted service | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |
 | `commands/login` | Alias of cloud auth login | `internal/cli` | - | Unsupported | Stub that says so (ADR-007) |
 | `providers/docker (commands)` | docker-exec, docker-logs, docker-run | `internal/command/docker{exec,logs,run}` | P2 | Implemented | No terminal resizing |
@@ -211,7 +211,7 @@ which is not installed.
 | `templates/license` | BUSL licence text | - | - | Excluded | Never copy (ADR-011) |
 | `templates/rgloader.rb, ext/` | Ruby loader and C extension | - | - | Excluded | Ruby only |
 | `keys/` | Public insecure keypairs | `internal/keys` | P0 | Implemented | Phase 5; bundled unchanged with attribution |
-| `contrib/` | Completion, sudoers, editor files | - | P3 | Planned | Sudoers rules in 6; completion generated in 12 |
+| `contrib/` | Completion, sudoers, editor files | `internal/command/autocomplete` | P3 | Partially Implemented | Completion scripts are made from the command table (`vgo autocomplete script`), not copied; they complete commands and flags, not machine names or other subcommands. Sudoers rules in 6; editor files not ported |
 | `docs/` | Website documentation | - | - | Excluded | Behaviour reference only |
 | `test/` | Ruby tests | - | - | Excluded | Behaviour specification; Go tests written fresh |
 | `.ci/, tasks/, scripts/, .github/` | HashiCorp build and CI | - | - | Excluded | vgo has its own CI |

@@ -66,8 +66,8 @@ vm {
   #~   host_ip = "127.0.0.1"
   #~ }
 
-  # Turn off the shared folder that is there by default. vgo does not share
-  # folders yet.
+  # The project folder is shared with the machine at /vagrant. This turns it
+  # off.
   #~ synced_folder "." {
   #~   target   = "/vagrant"
   #~   disabled = true

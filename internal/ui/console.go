@@ -190,7 +190,10 @@ func (c console) record(kind string, data ...string) {
 	for i, d := range data {
 		fields[i] = machineEscaper.Replace(scrub(d))
 	}
-	rest := scrub(c.target) + "," + scrub(kind) + "," + strings.Join(fields, ",")
+	// Vagrant leaves the target and kind as they are, but a machine name may
+	// hold a comma or a line break too.
+	rest := machineEscaper.Replace(scrub(c.target)) + "," + machineEscaper.Replace(scrub(kind)) +
+		"," + strings.Join(fields, ",")
 
 	c.write.Lock()
 	defer c.write.Unlock()

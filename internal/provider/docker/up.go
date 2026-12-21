@@ -307,6 +307,9 @@ func (p *provider) createContainer(ctx context.Context, s *session) (err error) 
 	if err = prepareBinds(want.Binds); err != nil {
 		return err
 	}
+	if err = remoteBinds(p.remote, want.Binds); err != nil {
+		return err
+	}
 	if p.remote != "" && len(want.Binds) > 0 {
 		u.Warn("The Docker engine runs on " + p.remote + ": the paths of synced folders and\n" +
 			"volumes are paths of that computer, not of this one.")

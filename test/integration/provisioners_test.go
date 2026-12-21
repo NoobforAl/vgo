@@ -50,6 +50,18 @@ const playbook = `- hosts: all
         content: "{{ greeting }}|{{ password }}|{{ animal }}|{{ colour }}|{{ group_names | join(',') }}\n"
 `
 
+// apkMirror makes the guest install packages from VGO_TEST_APK_MIRROR, such as
+// https://mirror.example/alpine, when it is set. The test installs Docker and
+// Ansible, about 40 packages, which takes long over a slow line.
+func apkMirror(vagrantfile string) string {
+	mirror := strings.TrimRight(os.Getenv("VGO_TEST_APK_MIRROR"), "/")
+	if mirror == "" {
+		return vagrantfile
+	}
+	line := `  config.vm.provision "shell", inline: "sed -i -E 's#^https?://[^ ]+/alpine/#` + mirror + `/#' /etc/apk/repositories"` + "\n\n"
+	return strings.Replace(vagrantfile, `  config.vm.provision "shell",`, line+`  config.vm.provision "shell",`, 1)
+}
+
 func TestVirtualBoxProvisioners(t *testing.T) {
 	r, _ := start(t)
 	write := func(name, content string) {
@@ -65,7 +77,7 @@ func TestVirtualBoxProvisioners(t *testing.T) {
 	if err := os.Remove(filepath.Join(r.project, "Vagrantfile.hcl")); err != nil {
 		t.Fatal(err)
 	}
-	write("Vagrantfile", withProvisioners)
+	write("Vagrantfile", apkMirror(withProvisioners))
 	write("image/Dockerfile", "FROM alpine:3.19\nRUN echo built-by-vgo > /built\n")
 	write("site.yml", playbook)
 	guest := func(line string) string {
@@ -113,7 +125,7 @@ func TestVirtualBoxProvisioners(t *testing.T) {
 	guest("docker stop -t 1 sleeper")
 	r.ok("provision", "--provision-with", "docker")
 	provisioned()
-	write("Vagrantfile", strings.Replace(withProvisioners, "sleep 3600", "sleep 3601", 1))
+	write("Vagrantfile", apkMirror(strings.Replace(withProvisioners, "sleep 3600", "sleep 3601", 1)))
 	expect(t, r.ok("provision", "--provision-with", "docker"), "Restarting the container")
 	provisioned()
 	if third := guest("docker inspect --format '{{.Id}}' sleeper"); third == first {

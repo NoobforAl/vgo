@@ -1,6 +1,7 @@
 # vgo
 
-A personal project: HashiCorp Vagrant reimplemented in Go.
+A personal project: HashiCorp Vagrant reimplemented in Go. To use it, read the
+[user guide](docs/USER.md).
 
 **Status: early.** vgo runs Linux boxes on VirtualBox, with private and public
 networks, shared folders, extra disks, cloud-init, snapshots and `shell` and
@@ -27,6 +28,8 @@ is encrypted. See ADR-042 in [docs/DECISIONS.md](docs/DECISIONS.md).
 - `verify project|state|box|file`
 - `doctor`, `install` (Windows)
 - `help`, `list-commands`, `version`, aliases, log files
+- `autocomplete install|uninstall|script`: completion for bash, zsh, fish and
+  PowerShell
 
 Settings it cannot carry out are errors, and other commands say they are not
 ready. vgo has no default box server: set `VAGRANT_SERVER_URL` to add a box by
@@ -100,6 +103,7 @@ only what you trust. See [docs/PLUGINS.md](docs/PLUGINS.md).
 
 | Document | Contents |
 |---|---|
+| [docs/USER.md](docs/USER.md) | User guide: install, first project, boxes, providers, completion, variables |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | How to write and install plugins |
 | [PLAN.md](PLAN.md) | Phased roadmap and Definition of Done |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design |

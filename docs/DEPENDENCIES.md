@@ -145,6 +145,18 @@ reviewed.
 | `govulncheck` | v1.11.0 | BSD-3-Clause |
 | `gosec` | v2.30.0 | Apache-2.0 |
 | `actionlint` | v1.7.12 | MIT |
+| `go-licenses` (`github.com/google/go-licenses/v2`) | v2.0.1 | Apache-2.0 |
+
+`go-licenses` was added on 2026-12-21 for `make licenses`. It is quiet (last
+commit September 2025, not archived) but works with Go 1.27.5. It is built for
+this computer and then started once per target system, because it reads
+`GOOS` to choose the packages. If it stops working, a small program that walks
+`go list -deps -json` and copies the licence files can replace it.
+
+GoReleaser (`github.com/goreleaser/goreleaser/v2` v2.20.6, MIT, last push
+2026-12-21) is pinned in its own module, `tools/release/go.mod`: in
+`tools/go` it raises `go.yaml.in/yaml/v4` to a version that `actionlint` does
+not build with. Run it with `make release-snapshot`.
 
 `golangci-lint` v2.14.0 is installed separately (`make tools`). It is GPL-3.0: it
 only runs on the code and nothing from it is linked or shipped.
@@ -152,5 +164,8 @@ only runs on the code and nothing from it is linked or shipped.
 ## Rules
 
 A new dependency needs a row here first, an allowed licence (MIT, BSD-2-Clause,
-BSD-3-Clause, Apache-2.0, MPL-2.0), and a passing `govulncheck`. Versions are not
+BSD-3-Clause, Apache-2.0, ISC, MPL-2.0), and a passing `govulncheck`.
+`make licenses` (and so every release build) fails on a module with no licence
+file or another licence; the list is in `tools/licenses/main.go`. ISC is
+there for `jlaffaye/ftp`. Versions are not
 upgraded automatically.

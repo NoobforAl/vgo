@@ -19,6 +19,7 @@ import (
 
 	"github.com/NoobforAl/vgo/internal/apperr"
 	"github.com/NoobforAl/vgo/internal/cli"
+	"github.com/NoobforAl/vgo/internal/command/autocomplete"
 	"github.com/NoobforAl/vgo/internal/command/box"
 	"github.com/NoobforAl/vgo/internal/command/doctor"
 	"github.com/NoobforAl/vgo/internal/command/download"
@@ -131,10 +132,14 @@ func run(argv []string) int {
 	// Secrets held for the run are wiped before the process ends.
 	defer secrets.Purge()
 
+	// Completion is made from the whole table, plugin commands included, so
+	// it reads the table when it runs.
+	var app *cli.App
 	commands := append(machineCommands(providers),
 		doctor.Command(), install.Command(), validate.Command(), verify.Command(),
-		download.Command(), box.Command(), plugincmd.Command(providers, plugins), push.Command())
-	app := cli.NewApp(commands...)
+		download.Command(), box.Command(), plugincmd.Command(providers, plugins), push.Command(),
+		autocomplete.Command(func() []cli.Command { return app.Commands() }))
+	app = cli.NewApp(commands...)
 	// "plugin list" shows these to the user; other commands only log them.
 	for _, warning := range plugincmd.Register(app, plugins, providers, ssh.Connect, guest.Detect) {
 		log.Warn(warning)

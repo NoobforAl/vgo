@@ -1,0 +1,55 @@
+# GoReleaser v2. Builds the release archives; nothing is published or signed.
+# Local test: make release-snapshot, then make smoke.
+version: 2
+
+project_name: vgo
+
+before:
+  hooks:
+    # Licence files of every dependency, one folder per system, into
+    # build/licenses. Fails if one is missing or not on the allow list.
+    - go run ./tools/licenses
+
+builds:
+  - id: vgo
+    main: ./cmd/vgo
+    binary: vgo
+    env:
+      - CGO_ENABLED=0
+    goos: [windows, linux, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # As in the Makefile's "build".
+    ldflags:
+      - -X main.version={{ .Version }}
+
+archives:
+  - id: vgo
+    ids: [vgo]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # NOTICE says every distribution must carry these three files.
+    files:
+      - LICENSE
+      - LICENSE.vagrant
+      - NOTICE
+      - src: "build/licenses/{{ .Os }}/**/*"
+        dst: licenses
+        strip_parent: false
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
+
+changelog:
+  disable: true
+
+release:
+  disable: true

@@ -89,6 +89,11 @@ func start(t *testing.T) (*run, string) {
 	if box == "" {
 		box = filepath.Join("..", "..", "testboxes", "generic-alpine319-4.3.12", "virtualbox-amd64.box")
 	}
+	return startWith(t, box, boxName)
+}
+
+// startWith is start with another box file, added under the name.
+func startWith(t *testing.T, box, name string) (*run, string) {
 	box, err := filepath.Abs(box)
 	if err != nil {
 		t.Fatal(err)
@@ -110,8 +115,8 @@ func start(t *testing.T) (*run, string) {
 	}
 	r.env = append(os.Environ(), "VGO_HOME="+filepath.Join(root, "home"), "VAGRANT_LOG=")
 
-	r.ok("box", "add", "--name", boxName, box)
-	r.ok("init", boxName)
+	r.ok("box", "add", "--name", name, box)
+	r.ok("init", name)
 	r.ok("validate")
 	expect(t, r.ok("status"), "not created")
 

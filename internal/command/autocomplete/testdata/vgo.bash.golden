@@ -1,0 +1,36 @@
+# bash completion for vgo. Made by "vgo autocomplete script bash"; do not edit.
+_vgo() {
+    local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
+    if [[ $prev == --log-file ]]; then
+        COMPREPLY=($(compgen -f -- "$cur"))
+        return
+    fi
+    local path="" skip=0 i w
+    for ((i = 1; i < COMP_CWORD; i++)); do
+        w=${COMP_WORDS[i]}
+        if ((skip)); then
+            skip=0
+            continue
+        fi
+        case $w in
+        --log-file) skip=1 ;;
+        -*) ;;
+        *) path="${path:+$path }$w" ;;
+        esac
+    done
+    local global='--color --no-color --machine-readable --debug --timestamp --debug-timestamp --no-tty --no-progress --log-file --version --help' words="" flags=""
+    case $path in
+    '') words='autocomplete box help it plugin plugins' ;;
+    'help') words='autocomplete box help it plugin plugins' ;;
+    'autocomplete') words='install script uninstall' ;;
+    'autocomplete install') flags='--bash --zsh --fish --powershell' ;;
+    'autocomplete script') words='bash zsh fish powershell' ;;
+    'autocomplete uninstall') flags='--bash --zsh --fish --powershell' ;;
+    esac
+    if [[ $cur == -* ]]; then
+        COMPREPLY=($(compgen -W "$flags $global" -- "$cur"))
+    else
+        COMPREPLY=($(compgen -W "$words" -- "$cur"))
+    fi
+}
+complete -o default -F _vgo vgo vgo.exe

@@ -220,6 +220,33 @@ func prepareBinds(binds []bind) error {
 	return nil
 }
 
+// remoteBinds refuses a synced folder with a Windows path when the engine runs
+// on another computer. That engine reads the path as one of its own, and a
+// Linux engine fails with "invalid mode", which does not say what is wrong.
+func remoteBinds(remote string, binds []bind) error {
+	if remote == "" {
+		return nil
+	}
+	for _, b := range binds {
+		if b.folder != "" && windowsPath(b.source) {
+			return ErrSyncedFolder.With("folder", b.folder).With("reason", fmt.Sprintf(
+				"the Docker engine runs on %s, which cannot use the path %q of this computer.\n"+
+					"Turn the folder off with `disabled: true`, or give a path of that computer.", remote, b.source))
+		}
+	}
+	return nil
+}
+
+// windowsPath reports whether the path starts with a drive letter or is a UNC
+// path.
+func windowsPath(path string) bool {
+	if strings.HasPrefix(path, `\\`) {
+		return true
+	}
+	return len(path) >= 3 && path[1] == ':' && (path[2] == '\\' || path[2] == '/') &&
+		('a' <= path[0]|0x20 && path[0]|0x20 <= 'z')
+}
+
 // digest changes when a setting of the container does.
 func (p *provider) digest(s *spec) string {
 	vm := &p.m.Config().VM

@@ -7,6 +7,7 @@ GOLANGCI ?= golangci-lint
 # Keep in step with .github/workflows/ci.yml.
 GOLANGCI_VERSION := v2.14.0
 VERSION  ?= 0.1.0-dev
+FUZZTIME ?= 1m
 
 # The other tools are pinned in tools/go/go.mod, outside vgo's own module.
 TOOL    := $(GO) tool -modfile=tools/go/go.mod
@@ -21,8 +22,8 @@ endif
 
 .PHONY: help tools build fmt fix fmt-check tidy-check vet lint lint-ci lint-extra \
 	lint-staticcheck lint-nilaway lint-errcheck lint-shadow lint-wrapcheck \
-	lint-deadcode lint-revive test race race-docker integration vuln sec cross \
-	cross-one check
+	lint-deadcode lint-revive test race race-docker test-ssh-docker integration vuln sec cross \
+	cross-one check licenses release-snapshot smoke fuzz
 
 help:
 	$(info make build       build dist/vgo$(EXE))
@@ -34,10 +35,15 @@ help:
 	$(info make test        unit tests)
 	$(info make race        race tests, needs gcc)
 	$(info make race-docker race tests in a Linux container)
+	$(info make test-ssh-docker SSH tests in a Linux container, where antivirus blocks them)
 	$(info make integration test with a real VirtualBox machine)
 	$(info make vuln        known vulnerabilities)
 	$(info make sec         security scan)
 	$(info make cross       build and vet for Linux and macOS)
+	$(info make licenses    check and collect the licences of all dependencies)
+	$(info make release-snapshot  build the release archives into dist/, no publishing)
+	$(info make smoke       check the archives in dist/, run the one for this computer)
+	$(info make fuzz        run every fuzz target for FUZZTIME ($(FUZZTIME)) each)
 	$(info make check       everything CI checks, except the race tests)
 	$(info make tools       install golangci-lint $(GOLANGCI_VERSION))
 	@cd .
@@ -71,6 +77,7 @@ fmt-check:
 tidy-check:
 	$(GO) mod tidy -diff
 	$(GO) mod tidy -C tools/go -diff
+	$(GO) mod tidy -C tools/release -diff
 
 vet:
 	$(GO) vet ./...
@@ -119,16 +126,23 @@ race-docker: export MSYS_NO_PATHCONV := 1
 race-docker:
 	docker run --rm -v "$(CURDIR):/src:ro" -w /src golang:1.27 go test -race ./...
 
+# Some antivirus programs (Kaspersky on the computer vgo is written on) refuse
+# to start the test program of the SSH package, which holds an SSH server.
+test-ssh-docker: export MSYS_NO_PATHCONV := 1
+test-ssh-docker:
+	docker run --rm -v "$(CURDIR):/src:ro" -w /src golang:1.27 go test -count=1 ./internal/communicator/ssh/
+
 # Creates, starts and removes a real virtual machine. Needs VirtualBox and the
-# test box (VGO_TEST_BOX).
+# test box (VGO_TEST_BOX). The Debian tests need VGO_TEST_DEBIAN_BOX or its box in
+# testboxes/, and VGO_TEST_APK_MIRROR names a faster Alpine mirror.
 integration:
-	go test -tags integration -count=1 -v -timeout 40m ./test/integration
+	go test -tags integration -count=1 -v -timeout 150m ./test/integration
 
 vuln:
 	$(TOOL) govulncheck ./...
 
 sec:
-	$(TOOL) gosec -quiet -exclude=G104,G204,G304 -exclude-dir=vagrant -exclude-dir=tools ./...
+	$(TOOL) gosec -quiet -exclude=G104,G204,G304 -exclude-dir=vagrant -exclude-dir=tools -exclude-dir=build ./...
 
 # Variables given on the command line reach the environment of the recipes.
 cross:
@@ -138,6 +152,23 @@ cross:
 cross-one:
 	$(GO) build ./...
 	$(GO) vet ./...
+
+# Licence files of every dependency into build/licenses, one folder per
+# system. Fails on a missing licence or one not on the allow list.
+licenses:
+	$(GO) run ./tools/licenses
+
+# GoReleaser runs tools/licenses itself, as a hook. It is pinned in its own
+# module, tools/release/go.mod.
+release-snapshot:
+	$(GO) tool -modfile=tools/release/go.mod goreleaser release --snapshot --clean
+
+smoke:
+	$(GO) run ./tools/smoke
+
+# One target after another; a new FuzzXxx function is found by itself.
+fuzz:
+	$(GO) run ./tools/fuzz -fuzztime $(FUZZTIME)
 
 check:
 	$(MAKE) -k fmt-check tidy-check lint lint-extra lint-ci test vuln sec cross

@@ -134,6 +134,17 @@ func (a *App) dispatch(ctx context.Context, inv Invocation, args []string) int {
 	return status
 }
 
+// Commands returns every command, plugin ones included, sorted by name. Shell
+// completion is made from it.
+func (a *App) Commands() []Command {
+	names := a.names()
+	out := make([]Command, 0, len(names))
+	for _, name := range names {
+		out = append(out, a.commands[name])
+	}
+	return out
+}
+
 // names returns the command names in order.
 func (a *App) names() []string {
 	return slices.Sorted(maps.Keys(a.commands))
