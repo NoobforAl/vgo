@@ -183,8 +183,9 @@ provisioner works end to end.
 - [x] Creating a host-only network, which the test removes again (2026-12-22)
 - [ ] Never run for real: `rsync` (not installed here; fetching it was not
       allowed in this session), and guests other than Alpine and Debian
-- [ ] Host to guest over the private network: not checked, a firewall on this
-      machine forbids it (guest to guest works)
+- [ ] Host to guest over the private network: not checked. Kaspersky's
+      firewall forbids it; a Windows Firewall rule did not help (2026-12-22).
+      Guest to guest works
 - [x] CI and `govulncheck` pass on the pushed code (since commit `9e8bc15`)
 
 ## Phase 7: remaining lifecycle
@@ -218,6 +219,9 @@ reported as untested.
       Integration tests (SSH, image, args, parallel `up`) passed on this
       machine (Docker 29.10.1, 2026-12-13); `-race` passes on Linux
 - [x] Hyper-V provider with embedded scripts, tested with a fake host
+- [x] Fixed (2026-12-22): where Hyper-V is usable (an administrator shell),
+      the provider blocks in a box's Vagrantfile made vgo pick Hyper-V for a
+      VirtualBox box. As in Vagrant, they no longer choose the default provider
 - [x] VirtualBox integration tests still pass (2026-12-13)
 - [ ] **Hyper-V has never run against real Hyper-V** (needs administrator):
       `TestHyperVLifecycle` and `TestHyperVPlugins` are written and skip

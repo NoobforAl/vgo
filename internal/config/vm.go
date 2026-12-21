@@ -53,7 +53,8 @@ type VM struct {
 	Disks         []*Disk
 	CloudInits    []*CloudInit
 
-	// ProviderOrder lists the providers in the order first mentioned.
+	// ProviderOrder lists the providers in the order first mentioned, outside
+	// the box's Vagrantfile.
 	ProviderOrder []string
 	// VirtualBox is never nil after Resolve.
 	VirtualBox *VirtualBox

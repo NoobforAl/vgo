@@ -70,7 +70,13 @@ func (d *decoder) provider(f *fragment, c source.Call, where place) {
 	for _, e := range c.Kwargs {
 		d.errorf(e.Pos, "vm.provider takes no options, got %q", e.Key)
 	}
-	f.mention(name)
+	// As in Vagrant, the box's Vagrantfile does not take part in choosing the
+	// default provider: Vagrant reads the configuration without boxes for it. A
+	// box often names many providers, and its order would win over the
+	// priorities.
+	if !d.fromBox {
+		f.mention(name)
+	}
 	if c.Block == nil {
 		return
 	}

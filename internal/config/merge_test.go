@@ -416,6 +416,22 @@ func TestBoxLayer(t *testing.T) {
 			t.Errorf("warnings = %v", env.Warnings)
 		}
 	})
+	// Vagrant reads the configuration without boxes to choose the default
+	// provider, so the providers a box names do not count; their settings do.
+	t.Run("box providers do not choose the default", func(t *testing.T) {
+		opts := vbox()
+		opts.BoxLayer = boxes(map[string]*source.File{"c": fileOf(
+			call("vm.provider", args(str("hyperv"))),
+			virtualbox(assignment("memory", num(768))),
+		)}, nil)
+		cfg := only(t, opts, project(box("c"), with(call("vm.provider", args(str("docker"))), assignment("image", str("i")))))
+		if got := strings.Join(cfg.VM.ProviderOrder, " "); got != "docker" {
+			t.Errorf("order = %q", got)
+		}
+		if len(cfg.VM.VirtualBox.Customizations) != 1 {
+			t.Errorf("the box's virtualbox settings are lost: %+v", cfg.VM.VirtualBox.Customizations)
+		}
+	})
 	t.Run("ignored", func(t *testing.T) {
 		opts := vbox()
 		opts.BoxLayer = boxes(files, nil)
