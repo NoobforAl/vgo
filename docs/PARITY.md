@@ -5,7 +5,9 @@ which is not installed.
 
 - **Status:** Designed (covered by `ARCHITECTURE.md`), Planned (in the roadmap, not yet
   designed in detail), Implemented, Partially Implemented, Unsupported (vgo says so when
-  asked), Excluded (not part of vgo). Phases are in [`../PLAN.md`](../PLAN.md).
+  asked), Excluded (not part of vgo). Phases are the steps in
+  which vgo was built. What is not implemented yet is listed in
+  [`notimplemented.go`](../internal/cli/notimplemented.go).
 - **Priority:** P0 needed for the first working lifecycle, P1 common use, P2 less common,
   P3 niche, `-` not planned.
 - **Ruby Component** paths are relative to `lib/vagrant/` or `plugins/`, except in the

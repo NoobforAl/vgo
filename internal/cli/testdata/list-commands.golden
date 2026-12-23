@@ -3,8 +3,8 @@ description of what they do.
 
 autocomplete    manages autocomplete installation on host (not yet)
 box             manages boxes: installation, removal, etc. (not yet)
-cap             checks and executes capability (not supported)
-cloud           manages everything related to Vagrant Cloud (not supported)
+cap             checks and executes capability (not yet)
+cloud           manages everything related to Vagrant Cloud (not yet)
 destroy         stops and deletes all traces of the vgo machine (not yet)
 docker-exec     attach to an already-running docker container (not yet)
 docker-logs     outputs the logs from the Docker container (not yet)
@@ -17,7 +17,7 @@ help            shows the help for a subcommand
 init            initializes a new vgo environment by creating a Vagrantfile (not yet)
 install         installs VirtualBox, Docker, Hyper-V or OpenSSH (not yet)
 list-commands   outputs all available vgo subcommands, even non-primary ones
-login           (not supported)
+login           (not yet)
 package         packages a running vgo environment into a box (not yet)
 plugin          manages plugins (not yet)
 port            displays information about guest port mappings (not yet)

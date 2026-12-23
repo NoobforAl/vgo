@@ -34,6 +34,12 @@ func (d *decoder) errorf(pos source.Pos, format string, args ...any) {
 	d.diags = append(d.diags, source.Errorf(pos, format, args...)...)
 }
 
+// missingf is errorf for a feature of Vagrant that vgo does not have yet.
+func (d *decoder) missingf(pos source.Pos, format string, args ...any) {
+	d.errorf(pos, format, args...)
+	d.diags[len(d.diags)-1].NotImplemented = true
+}
+
 func (d *decoder) warnf(pos source.Pos, format string, args ...any) {
 	d.diags = append(d.diags, source.Diagnostic{Severity: source.Warning, Pos: pos, Message: fmt.Sprintf(format, args...)})
 }
@@ -174,24 +180,28 @@ func (d *decoder) block(nodes []source.Node, where place) *fragment {
 var namespaces = map[string]string{
 	"winssh":  "not built; Windows guests are reached with the winrm communicator",
 	"windows": "not built",
-	"package": "planned for phase 7", "solaris": "not planned",
-	"solaris11": "not planned", "smartos": "not planned",
+	"package": "not built", "solaris": "not built",
+	"solaris11": "not built", "smartos": "not built",
 }
 
 func (d *decoder) unknown(path []string, pos source.Pos) {
 	name := strings.Join(path, ".")
 	if len(path) > 0 {
 		if phase, ok := namespaces[path[0]]; ok {
-			d.errorf(pos, "config.%s is not supported yet: the %q namespace is %s", name, path[0], phase)
+			d.missingf(pos, "config.%s is not implemented yet: the %q namespace is %s", name, path[0], phase)
 			return
 		}
 	}
 	d.errorf(pos, "unknown configuration key %q; the accepted namespaces are vm, ssh, winrm, rdp, nfs, smb and vagrant", name)
 }
 
+// notImplementedVM are the vm keys that vgo does not have yet.
+var notImplementedVM = map[string]string{
+	"clone": "cloning from a box",
+}
+
 // unsupported vm keys that Vagrant knows.
 var unsupportedVM = map[string]string{
-	"clone":                      "cloning from a box is not supported",
 	"box_extra_download_options": "it is read-only; set vm.box_download_options",
 }
 
@@ -212,7 +222,9 @@ func (d *decoder) setting(f *fragment, s source.Setting) {
 		if name == "host_name" {
 			name = "hostname"
 		}
-		if why, ok := unsupportedVM[name]; ok {
+		if what, ok := notImplementedVM[name]; ok {
+			d.missingf(s.Pos, "vm.%s is not implemented yet: %s", name, what)
+		} else if why, ok := unsupportedVM[name]; ok {
 			d.errorf(s.Pos, "vm.%s is not supported: %s", name, why)
 		} else if slices.Contains(vmMethods, name) {
 			d.errorf(s.Pos, "vm.%s is a method or block, not a setting", name)

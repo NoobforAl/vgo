@@ -38,6 +38,9 @@ type Error struct {
 	Cause   error
 	// Exit is the process exit status. Zero means 1.
 	Exit int
+	// NotImplemented says that a feature vgo does not have yet caused an error
+	// with another code. It then matches CodeNotImplemented too.
+	NotImplemented bool
 }
 
 // New returns an error with the default class for its code.
@@ -87,7 +90,7 @@ func (e *Error) Unwrap() error { return e.Cause }
 // Is matches errors by code.
 func (e *Error) Is(target error) bool {
 	t, ok := errors.AsType[*Error](target)
-	return ok && t.Code == e.Code
+	return ok && (t.Code == e.Code || e.NotImplemented && t.Code == CodeNotImplemented)
 }
 
 // ExitCode returns the process exit status for err.

@@ -35,8 +35,8 @@ var (
 var (
 	ErrVirsh = apperr.New("libvirt_command_failed", "The libvirt command \"virsh %{command}\" failed:\n\n%{message}")
 	// ErrUnsupported: the configuration asks for something vgo does not do yet.
-	ErrUnsupported = apperr.New(apperr.CodeUnsupported,
-		"The libvirt provider of vgo does not support these settings yet. Nothing was\n"+
+	ErrUnsupported = apperr.New(apperr.CodeNotImplemented,
+		"The libvirt provider of vgo does not implement these settings yet. Nothing was\n"+
 			"changed. Remove them and try again:\n\n%{settings}")
 	ErrPool = apperr.New("libvirt_storage_pool",
 		"vgo cannot use the libvirt storage pool '%{pool}': %{reason}.\n\n"+
@@ -88,7 +88,7 @@ var (
 	ErrNotSuspended = apperr.New("vm_not_suspended",
 		"The machine '%{name}' is not suspended: its state is '%{state}'. Run `vgo up`\n"+
 			"to start it.")
-	ErrPackage = apperr.New(apperr.CodeUnsupported,
+	ErrPackage = apperr.New(apperr.CodeNotImplemented,
 		"vgo cannot package a libvirt machine yet. Nothing was written. To make a box\n"+
 			"by hand: turn the machine off, write its disk as one file with\n\n"+
 			"  qemu-img convert -O qcow2 <disk> box.img\n\n"+

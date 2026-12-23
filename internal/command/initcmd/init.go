@@ -48,8 +48,8 @@ var (
 	errTemplateNotFound = apperr.New("vagrantfile_template_not_found",
 		"The template file could not be found: %{path}").
 		WithClass("Vagrant::Errors::VagrantfileTemplateNotFoundError")
-	errRubyTemplate = apperr.New(apperr.CodeUnsupported,
-		"ERB templates are not supported: %{path}\n"+
+	errRubyTemplate = apperr.New(apperr.CodeNotImplemented,
+		"ERB templates are not implemented yet: %{path}\n"+
 			"vgo writes Vagrantfile.hcl, so --template and VAGRANT_DEFAULT_TEMPLATE take\n"+
 			"a Go template with {{.BoxName}}, {{.BoxURL}}, {{.BoxVersion}}, {{.Memory}},\n"+
 			"{{.CPUs}} and {{quote}}.")

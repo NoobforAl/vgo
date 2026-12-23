@@ -36,7 +36,7 @@ type Command struct {
 	StopsSafely bool
 	// Phase is the roadmap phase that will add the command.
 	Phase int
-	// Unsupported explains why the command will never be added.
+	// Unsupported explains why the command is missing, instead of Phase.
 	Unsupported string
 	// Completion describes the arguments for shell completion. Nil offers none,
 	// and the command is then never asked for its options.

@@ -15,7 +15,7 @@ Usage: vgo [options] <command> [<args>]
 Common commands:
      autocomplete    manages autocomplete installation on host (not yet)
      box             manages boxes: installation, removal, etc. (not yet)
-     cloud           manages everything related to Vagrant Cloud (not supported)
+     cloud           manages everything related to Vagrant Cloud (not yet)
      destroy         stops and deletes all traces of the vgo machine (not yet)
      doctor          checks that this computer is ready to run vgo (not yet)
      download        lists, resumes and cleans downloads (not yet)
@@ -24,7 +24,7 @@ Common commands:
      help            shows the help for a subcommand
      init            initializes a new vgo environment by creating a Vagrantfile (not yet)
      install         installs VirtualBox, Docker, Hyper-V or OpenSSH (not yet)
-     login           (not supported)
+     login           (not yet)
      package         packages a running vgo environment into a box (not yet)
      plugin          manages plugins (not yet)
      port            displays information about guest port mappings (not yet)

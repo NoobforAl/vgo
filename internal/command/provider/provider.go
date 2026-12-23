@@ -33,7 +33,7 @@ func Command(registry core.Registry) cli.Command {
 
 func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int, error) {
 	fs := pflag.NewFlagSet("provider", pflag.ContinueOnError)
-	install := fs.Bool("install", false, "Installs the provider if possible (not supported yet)")
+	install := fs.Bool("install", false, "Installs the provider if possible (not implemented yet)")
 	usable := fs.Bool("usable", false, "Checks if the named provider is usable")
 	names, done, err := inv.Parse(fs, usage)
 	if err != nil {

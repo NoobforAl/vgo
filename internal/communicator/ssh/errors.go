@@ -12,8 +12,8 @@ func newError(code apperr.Code, class, message string) *apperr.Error {
 // The errors of the communicator. Compare them with errors.Is.
 var (
 	// ErrUnsupportedSetting: a config.ssh setting vgo does not act on yet.
-	ErrUnsupportedSetting = apperr.New(apperr.CodeUnsupported,
-		"config.ssh.%{setting} is not supported yet: %{reason}")
+	ErrUnsupportedSetting = apperr.New(apperr.CodeNotImplemented,
+		"config.ssh.%{setting} is not implemented yet: %{reason}")
 	// ErrNotReady: the provider has no SSH details, or the machine did not
 	// answer before the time given ran out.
 	ErrNotReady = newError("ssh_not_ready", "SSHNotReady",

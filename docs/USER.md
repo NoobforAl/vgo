@@ -584,10 +584,16 @@ points:
   [ADR-021](DECISIONS.md#adr-021-doctor-and-verify-accepted-requested),
   [ADR-022](DECISIONS.md#adr-022-install-for-required-tools-accepted-requested)).
 
+## What is not implemented yet
+
+vgo has to support every feature of real Vagrant, but some are missing.
+[notimplemented.go](../internal/cli/notimplemented.go) lists them. If you use one, vgo
+says which it is, cleans up, and then ends with a Go panic and status 2.
+
 ## What has not been tested
 
 These parts are written and have tests with fakes, but have not run for real on
-the author's computer. [PLAN.md](../PLAN.md) has the up-to-date list.
+the author's computer.
 
 - Hyper-V: a real machine was made, booted and removed, but `up` never finished: the
   machine got no IPv4 address.

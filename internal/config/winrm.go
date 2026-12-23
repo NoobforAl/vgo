@@ -178,7 +178,9 @@ func (c *checker) winrm(cfg *Config) {
 		c.errorf(w.Host.Pos, "winrm.host must be a host name or an IP address")
 	}
 	transport := w.Transport.V
-	if !slices.Contains(winrmTransports, transport) {
+	if transport == "kerberos" {
+		c.missingf(w.Transport.Pos, "winrm.transport \"kerberos\" is not implemented yet; accepted: %s", strings.Join(winrmTransports, ", "))
+	} else if !slices.Contains(winrmTransports, transport) {
 		c.errorf(w.Transport.Pos, "winrm.transport %q is not supported; accepted: %s",
 			w.Transport.V, strings.Join(winrmTransports, ", "))
 	}
@@ -195,7 +197,7 @@ func (c *checker) winrm(cfg *Config) {
 		c.errorf(w.ExecutionTimeLimit.Pos, `winrm.execution_time_limit must be a duration such as "PT2H" or "P1D"`)
 	}
 	if _, ok := w.CodePage.Get(); ok {
-		c.errorf(w.CodePage.Pos, "winrm.codepage is not supported: vgo always uses UTF-8")
+		c.missingf(w.CodePage.Pos, "winrm.codepage is not implemented yet: vgo always uses UTF-8")
 	}
 
 	switch pos, written := w.written(); {

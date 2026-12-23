@@ -121,9 +121,9 @@ func setDockerExpose(dst *Docker, v source.Value, _ source.Pos) error {
 }
 
 const (
-	noCompose  = "Docker Compose is not supported; define each container as a machine with vm.define"
-	noHostVM   = "a Docker host VM is not supported; vgo uses the Docker of this computer (DOCKER_HOST or the current context)"
-	noRegistry = "logging in to a registry is not supported; run `docker login` and `docker pull` for the image before `vgo up`"
+	noCompose  = "Docker Compose is not implemented yet; define each container as a machine with vm.define"
+	noHostVM   = "a Docker host VM is not implemented yet; vgo uses the Docker of this computer (DOCKER_HOST or the current context)"
+	noRegistry = "logging in to a registry is not implemented yet; run `docker login` and `docker pull` for the image before `vgo up`"
 )
 
 // dockerRefused are the settings of Vagrant that vgo does not have, and why.
@@ -132,7 +132,7 @@ var dockerRefused = map[string]string{
 	"vagrant_vagrantfile":       noHostVM,
 	"vagrant_machine":           noHostVM,
 	"host_vm_build_dir_options": noHostVM,
-	"git_repo":                  "building from a git repository is not supported; clone it and set build_dir",
+	"git_repo":                  "building from a git repository is not implemented yet; clone it and set build_dir",
 	"auth_server":               noRegistry,
 	"email":                     noRegistry,
 	"username":                  noRegistry,
@@ -148,7 +148,7 @@ func (d *decoder) docker(nodes []source.Node) *Docker {
 			d.dockerSetting(v, n)
 		case source.Call:
 			if name := strings.Join(n.Path, "."); name == "link" {
-				d.errorf(n.Pos, "docker.link is not supported; put both containers on a private_network and use their names")
+				d.missingf(n.Pos, "docker.link is not implemented yet; put both containers on a private_network and use their names")
 			} else {
 				d.errorf(n.Pos, "unknown docker method %q: the docker provider has only settings", name)
 			}
@@ -168,16 +168,16 @@ func (d *decoder) dockerSetting(v *Docker, s source.Setting) {
 		if name == "password" && s.Value.Kind == source.String && s.Value.Str != "" {
 			d.sensitive = append(d.sensitive, s.Value.Str)
 		}
-		d.errorf(s.Pos, "docker.%s: %s", name, reason)
+		d.missingf(s.Pos, "docker.%s: %s", name, reason)
 		return
 	}
 	if s.Value.Kind == source.Bool && s.Value.Bool {
 		switch name {
 		case "compose":
-			d.errorf(s.Pos, "docker.compose: %s", noCompose)
+			d.missingf(s.Pos, "docker.compose: %s", noCompose)
 			return
 		case "force_host_vm":
-			d.errorf(s.Pos, "docker.force_host_vm: %s", noHostVM)
+			d.missingf(s.Pos, "docker.force_host_vm: %s", noHostVM)
 			return
 		}
 	}

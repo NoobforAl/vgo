@@ -166,7 +166,7 @@ func TestTriggerErrors(t *testing.T) {
 		want string
 	}{
 		{"no action", call("trigger.before", nil, kw("info", str("x"))), "needs an action"},
-		{"action class", call("trigger.before", args(sym("Vagrant::Action::Builtin::GracefulHalt")), kw("info", str("x"))), "action classes are not supported"},
+		{"action class", call("trigger.before", args(sym("Vagrant::Action::Builtin::GracefulHalt")), kw("info", str("x"))), "action classes are not implemented yet"},
 		{"hook type", up(kw("type", sym("hook"))), "hook triggers"},
 		{"command type", up(kw("type", sym("command"))), "command triggers"},
 		{"bad type", up(kw("type", sym("nope"))), "unknown type"},
@@ -192,7 +192,7 @@ func TestTriggerErrors(t *testing.T) {
 		{"run env", run(kw("inline", str("a")), kw("env", hash())), `run does not take "env"`},
 		{"remote empty", remote(), "needs inline, path or reset"},
 		{"remote both", remote(kw("inline", str("a")), kw("path", str("b"))), "not both"},
-		{"remote reboot", remote(kw("inline", str("a")), kw("reboot", flag(true))), "run_remote.reboot is not supported"},
+		{"remote reboot", remote(kw("inline", str("a")), kw("reboot", flag(true))), "run_remote.reboot is not implemented yet"},
 		{"remote key", remote(kw("inlin", str("a"))), `unknown key "inlin"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

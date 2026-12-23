@@ -8,15 +8,15 @@ import "github.com/NoobforAl/vgo/internal/apperr"
 // The errors of the provisioners. Compare them with errors.Is.
 var (
 	// ErrUnsupported: a provisioner or a setting vgo does not act on.
-	ErrUnsupported = apperr.New(apperr.CodeUnsupported,
-		"The provisioner %{provisioner}: %{what} is not supported yet. %{reason}")
+	ErrUnsupported = apperr.New(apperr.CodeNotImplemented,
+		"The provisioner %{provisioner}: %{what} is not implemented yet. %{reason}")
 	ErrInvalid = apperr.New("provisioner_invalid",
 		"The provisioner %{provisioner} cannot run: %{reason}")
 	// ErrPlugin: the plugin of a provisioner failed, in its own words.
 	ErrPlugin = apperr.New("provisioner_plugin_failed",
 		"The plugin of the provisioner %{provisioner}, of the type \"%{type}\", %{what}:\n\n%{reason}")
-	ErrGuest = apperr.New(apperr.CodeUnsupported,
-		"The guest '%{guest}' of the machine does not support %{what} yet.")
+	ErrGuest = apperr.New(apperr.CodeNotImplemented,
+		"The guest '%{guest}' of the machine: %{what} is not implemented yet.")
 	ErrScript = apperr.New("shell_script_unavailable",
 		"The script of the provisioner %{provisioner} could not be read: %{reason}")
 	// ErrCommand: a command that docker, podman or ansible_local runs in the

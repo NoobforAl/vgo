@@ -88,7 +88,7 @@ func (t *Trigger) AppliesTo(action, machine string) bool {
 	})
 }
 
-const noRubyTrigger = "Ruby code is not run, so trigger.ruby is not supported; use run or run_remote"
+const noRubyTrigger = "Ruby code is not run, so trigger.ruby is not implemented yet; use run or run_remote"
 
 // trigger decodes config.trigger.before and config.trigger.after.
 func (d *decoder) trigger(t *Triggers, c source.Call) {
@@ -172,7 +172,7 @@ func (d *decoder) triggerActions(c source.Call, what string) (actions []string, 
 			d.errorf(c.Pos, "%s: an action must be a non-empty string or symbol", what)
 			continue
 		case strings.Contains(name, "::"):
-			d.errorf(c.Pos, "%s: %q is a Vagrant action class; triggers on action classes are not supported", what, name)
+			d.missingf(c.Pos, "%s: %q is a Vagrant action class; triggers on action classes are not implemented yet", what, name)
 			continue
 		case name != TriggerAll && !slices.Contains(triggerActions, name):
 			d.warnf(c.Pos, "%s: there is no action %q, so this trigger never runs; actions: %s, all",
@@ -200,7 +200,7 @@ func (d *decoder) triggerSettings(c source.Call, what string, hash []source.Entr
 				written = append(written, source.Entry{Key: s.Path[0], Value: s.Value, Pos: s.Pos})
 			case isSetting && len(s.Path) > 1 && s.Path[0] == "ruby",
 				isCall && len(call.Path) > 0 && call.Path[0] == "ruby":
-				d.errorf(n.Position(), "%s: %s", what, noRubyTrigger)
+				d.missingf(n.Position(), "%s: %s", what, noRubyTrigger)
 			case isSetting:
 				d.errorf(s.Pos, "%s: unknown setting %q", what, strings.Join(s.Path, "."))
 			default:
@@ -295,7 +295,7 @@ func (d *decoder) triggerSetting(t *Trigger, what string, e source.Entry) {
 	case "type":
 		d.triggerType(e, what)
 	case "ruby":
-		d.errorf(e.Pos, "%s: %s", what, noRubyTrigger)
+		d.missingf(e.Pos, "%s: %s", what, noRubyTrigger)
 	default:
 		d.errorf(e.Pos, "%s: unknown setting %q; accepted: %s", what, e.Key, triggerKeys)
 	}
@@ -324,9 +324,9 @@ func (d *decoder) triggerType(e source.Entry, what string) {
 		d.errorf(e.Pos, "%s: type: %v", what, err)
 	case kind == "action":
 	case kind == "hook":
-		d.errorf(e.Pos, "%s: hook triggers (type :hook) are not supported", what)
+		d.missingf(e.Pos, "%s: hook triggers (type :hook) are not implemented yet", what)
 	case kind == "command":
-		d.errorf(e.Pos, "%s: command triggers (type :command) are not supported; "+
+		d.missingf(e.Pos, "%s: command triggers (type :command) are not implemented yet; "+
 			"without type a trigger runs around the action on each machine", what)
 	default:
 		d.errorf(e.Pos, "%s: unknown type %q", what, kind)
@@ -445,7 +445,7 @@ func (d *decoder) remoteScript(e source.Entry, what string) *Provisioner {
 	hasInline, hasPath := shell.Inline.State == Set, shell.Path.State == Set
 	switch {
 	case shell.Reboot.V:
-		d.errorf(e.Pos, "%s: run_remote.reboot is not supported in a trigger; use a shell provisioner", what)
+		d.missingf(e.Pos, "%s: run_remote.reboot is not implemented yet in a trigger; use a shell provisioner", what)
 	case hasInline && hasPath:
 		d.errorf(e.Pos, "%s: run_remote takes inline or path, not both", what)
 	case !hasInline && !hasPath && !shell.Reset.V:

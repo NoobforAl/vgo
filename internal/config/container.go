@@ -120,7 +120,7 @@ func (d *decoder) containerOption(p *Provisioner, e source.Entry) {
 			d.errorf(e.Pos, "%s.%s: %v", scope, e.Key, err)
 			return
 		case kubic:
-			d.errorf(e.Pos, "podman.kubic is not supported: the Kubic repository that Vagrant installs from "+
+			d.missingf(e.Pos, "podman.kubic is not implemented yet: the Kubic repository that Vagrant installs from "+
 				"is not maintained any more")
 			return
 		}
@@ -129,7 +129,7 @@ func (d *decoder) containerOption(p *Provisioner, e source.Entry) {
 		d.errorf(e.Pos, "%s.%s is a method: write %s \"NAME\", ... in Ruby or %s \"NAME\" { ... } in HCL",
 			scope, e.Key, e.Key, e.Key)
 	case strings.HasPrefix(e.Key, "post_install_provision"):
-		d.errorf(e.Pos, "%s.%s is not supported; add another provisioner after this one", scope, e.Key)
+		d.missingf(e.Pos, "%s.%s is not implemented yet; add another provisioner after this one", scope, e.Key)
 	default:
 		accepted := "images"
 		if scope == "podman" {
@@ -211,7 +211,7 @@ func (d *decoder) containerCall(p *Provisioner, c source.Call) {
 			p.Container.Containers = append(p.Container.Containers, run)
 		}
 	case strings.HasPrefix(method, "post_install_provision"):
-		d.errorf(c.Pos, "%s.%s is not supported; add another provisioner after this one", scope, method)
+		d.missingf(c.Pos, "%s.%s is not implemented yet; add another provisioner after this one", scope, method)
 	default:
 		d.errorf(c.Pos, "unknown method %q of the %s provisioner; accepted: build_image, pull_images, run", method, scope)
 	}

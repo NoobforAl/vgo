@@ -31,7 +31,7 @@ var (
 			"Forward it and run \"vgo reload\":\n\n"+
 			"  config.vm.network \"forwarded_port\", guest: %{port}, host: 33389, id: \"rdp\", auto_correct: true").
 		WithClass("VagrantPlugins::CommandRDP::Errors::RDPUndetected")
-	errHostUnsupported = apperr.New(apperr.CodeUnsupported,
+	errHostUnsupported = apperr.New(apperr.CodeNotImplemented,
 		"vgo starts a remote desktop client on Windows only. Connect your own to\n"+
 			"%{address} as %{username}.").
 		WithClass("VagrantPlugins::CommandRDP::Errors::HostUnsupported")

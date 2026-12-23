@@ -1,1 +1,1 @@
-The `vgo login` command is not supported: it belongs to the hosted HashiCorp Vagrant Cloud service, which vgo does not use.
+The `vgo login` command is not implemented yet: it belongs to the hosted HashiCorp Vagrant Cloud service, which vgo does not use.

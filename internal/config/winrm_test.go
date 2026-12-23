@@ -75,8 +75,8 @@ func TestWinRMValidation(t *testing.T) {
 		value   source.Value
 		want    string
 	}{
-		{"winrm.transport", sym("kerberos"), `winrm.transport "kerberos" is not supported`},
-		{"winrm.codepage", num(437), "winrm.codepage is not supported"},
+		{"winrm.transport", sym("kerberos"), `winrm.transport "kerberos" is not implemented yet`},
+		{"winrm.codepage", num(437), "winrm.codepage is not implemented yet"},
 		{"winrm.username", str(""), "winrm.username must not be empty"},
 		{"winrm.username", null(), "winrm.username cannot be nil"},
 		{"winrm.password", null(), "winrm.password cannot be nil"},

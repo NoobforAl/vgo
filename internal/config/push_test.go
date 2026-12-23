@@ -235,7 +235,7 @@ func TestPushValidate(t *testing.T) {
 		{"empty destination", ftp(`p.destination = ""`), "destination is required"},
 		{"nil dir", ftp(`p.dir = nil`), "dir is required"},
 		{"port", ftp(`p.host = "h:99999"`), "port of host"},
-		{"active mode", ftp(`p.passive = false`), "active mode) is not supported"},
+		{"active mode", ftp(`p.passive = false`), "active mode) is not implemented yet"},
 		{"empty include", ftp(`p.include ""`), "include must not be empty"},
 		{"neither", local(``), "one of script and inline is required"},
 		{"both", local("p.inline = \"a\"\n p.script = \"b\""), "cannot both be set"},

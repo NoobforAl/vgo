@@ -47,8 +47,8 @@ var (
 		WithClass("Vagrant::Errors::CLIInvalidUsage")
 	errUsage = apperr.New(apperr.CodeInvalidOptions, "%{help}").
 			WithClass("Vagrant::Errors::CLIInvalidUsage")
-	errNeedsPOSIX = apperr.New(apperr.CodeUnsupported,
-		"--temporary and --compress are not supported for a Windows guest yet; upload\n"+
+	errNeedsPOSIX = apperr.New(apperr.CodeNotImplemented,
+		"--temporary and --compress are not implemented for a Windows guest yet; upload\n"+
 			"without them.")
 	errGuestCommand = apperr.New("upload_guest_command_failed",
 		"A command in the guest to finish the upload ended with status %{status}: %{output}")

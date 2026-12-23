@@ -9,8 +9,8 @@ import "github.com/NoobforAl/vgo/internal/apperr"
 // driver package.
 var (
 	// ErrUnsupported: the configuration asks for something vgo does not do yet.
-	ErrUnsupported = apperr.New(apperr.CodeUnsupported,
-		"The VirtualBox provider of vgo does not support these settings yet. Nothing was\n"+
+	ErrUnsupported = apperr.New(apperr.CodeNotImplemented,
+		"The VirtualBox provider of vgo does not implement these settings yet. Nothing was\n"+
 			"changed. Remove them and try again:\n\n%{settings}")
 	ErrNetworkInvalid = apperr.New("network_invalid",
 		"A network of the configuration cannot be used:\n\n%{reason}")

@@ -12,8 +12,8 @@ func newError(code apperr.Code, class, message string) *apperr.Error {
 // The errors of the synced folders. Compare them with errors.Is.
 var (
 	// ErrUnsupported: a type or a setting vgo does not act on.
-	ErrUnsupported = apperr.New(apperr.CodeUnsupported,
-		"The synced folder %{folder}: %{what} is not supported yet. %{reason}")
+	ErrUnsupported = apperr.New(apperr.CodeNotImplemented,
+		"The synced folder %{folder}: %{what} is not implemented yet. %{reason}")
 	ErrInvalid = apperr.New("synced_folder_invalid",
 		"The synced folder %{folder} cannot be used: %{reason}")
 	ErrUnusable = newError("synced_folder_unusable", "SyncedFolderUnusable",
@@ -35,8 +35,8 @@ var (
 			"usually because vgo does not have sufficient permissions to create\n"+
 			"the folder.\n\n%{path}\n\n"+
 			"Please create the folder manually or specify another path to share.")
-	ErrGuest = apperr.New(apperr.CodeUnsupported,
-		"The guest '%{guest}' of the machine does not support %{what} yet.")
+	ErrGuest = apperr.New(apperr.CodeNotImplemented,
+		"The guest '%{guest}' of the machine: %{what} is not implemented yet.")
 	ErrRsyncNotFound = newError("rsync_not_found", "RSyncNotFound",
 		"\"rsync\" could not be found on your PATH. Make sure that rsync\n"+
 			"is properly installed on your system and available on the PATH.")

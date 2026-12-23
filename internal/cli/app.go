@@ -169,13 +169,15 @@ func (a *App) lookup(name string) (Command, bool) {
 }
 
 // fail reports err and returns its exit status. An error caused by the
-// cancellation of ctx is left to Run, which prints the interrupt message.
+// cancellation of ctx is left to Run, which prints the interrupt message. One of a
+// feature that vgo does not have yet ends the program with a panic.
 func fail(ctx context.Context, u ui.UI, err error) int {
 	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 		return 1
 	}
 	u.Error(err.Error())
 	u.Machine("error-exit", apperr.Class(err), err.Error())
+	panicIfNotImplemented(err)
 	return apperr.ExitCode(err)
 }
 
@@ -196,7 +198,7 @@ func unavailable(ctx context.Context, inv *Invocation, cmd Command) int {
 
 func unavailableError(cmd Command) *apperr.Error {
 	if cmd.Unsupported != "" {
-		return apperr.New(apperr.CodeUnsupported, "The `vgo %{command}` command is not supported: %{reason}").
+		return apperr.New(apperr.CodeNotImplemented, "The `vgo %{command}` command is not implemented yet: %{reason}").
 			With("command", cmd.Name).With("reason", cmd.Unsupported)
 	}
 	message := "The `vgo %{command}` command is not implemented yet."

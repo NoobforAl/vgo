@@ -383,7 +383,8 @@ func (c *pushCheck) ftp(s *FTPPush) {
 		}
 	}
 	if !s.Secure.V && !s.Passive.V {
-		c.errorf(s.Passive.Pos, "passive = false (active mode) is not supported; remove it, or set secure = true")
+		c.errorf(s.Passive.Pos, "passive = false (active mode) is not implemented yet; remove it, or set secure = true")
+		c.found[len(c.found)-1].NotImplemented = true
 	}
 	for _, list := range []struct {
 		name string

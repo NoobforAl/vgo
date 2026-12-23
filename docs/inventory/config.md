@@ -23,8 +23,7 @@ assigned at `finalize!` when still unset".
 
 **Status** (a proposal from this inventory, not an existing decision). Every
 "P*n*" key is meant to be parsed, merged, finalized and validated in Phase 2;
-*n* is the phase where it takes effect. `B` = box management, which is phase 4 in
-`PLAN.md`. `X` = proposed exclusion, reason given.
+*n* is the phase where it takes effect. `B` = box management, which is phase 4. `X` = proposed exclusion, reason given.
 
 **Providers.** "any" unless stated.
 

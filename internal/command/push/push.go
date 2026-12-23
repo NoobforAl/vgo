@@ -107,7 +107,7 @@ func run(ctx context.Context, inv *cli.Invocation) (int, error) {
 		}
 	}
 	if len(problems) > 0 {
-		return 1, load.ErrInvalidConfig.With("errors", problems.Error())
+		return 1, load.Invalid(problems) //nolint:wrapcheck // already a message for the user
 	}
 
 	env := kit.Env{

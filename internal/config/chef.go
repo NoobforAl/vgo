@@ -386,8 +386,9 @@ func (c *checker) chefServer(s *Chef, fail failure) {
 		v    Value[bool]
 	}{{"delete_client", s.DeleteClient}, {"delete_node", s.DeleteNode}} {
 		if x.v.V {
-			fail(x.v.Pos, "%s is not supported: it needs knife, which Chef does not install with its client "+
+			fail(x.v.Pos, "%s is not implemented yet: it needs knife, which Chef does not install with its client "+
 				"any more; remove it with knife on your computer after \"vgo destroy\"", x.name)
+			c.found[len(c.found)-1].NotImplemented = true
 		}
 	}
 }

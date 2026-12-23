@@ -30,10 +30,10 @@ func TestResolveErrors(t *testing.T) {
 		{"unknown rdp key", assignment("rdp.host", str("u")), `unknown key "host" in rdp;`},
 		{"trigger", call("trigger.before", args(str("up"))), "needs a block or options"},
 		{"push strategy", call("push.define", args(str("s"))), `unknown strategy "s"`},
-		{"package", assignment("package.name", str("n")), "phase 7"},
+		{"package", assignment("package.name", str("n")), "not implemented yet"},
 		{"nfs", assignment("nfs.map_user", num(1)), "accepted: functional, map_gid, map_uid, verify_installed"},
 		{"unknown call", call("vm.fly", nil), "unknown configuration key"},
-		{"clone", assignment("vm.clone", str("x")), "not supported"},
+		{"clone", assignment("vm.clone", str("x")), "not implemented yet"},
 		{"read only", assignment("vm.box_extra_download_options", list()), "read-only"},
 		{"method as setting", assignment("vm.network", str("x")), "not a setting"},
 		{"wrong type", assignment("vm.box", num(1)), "vm.box: expected a string, got an integer"},
@@ -308,5 +308,24 @@ func TestLoneValue(t *testing.T) {
 	var v Value[int]
 	if got, ok := v.Get(); ok || got != 0 || v.Or(3) != 3 {
 		t.Errorf("zero value = %d %t", got, ok)
+	}
+}
+
+// Only an error about a missing feature of Vagrant is marked as one.
+func TestNotImplementedIsMarked(t *testing.T) {
+	for _, tt := range []struct {
+		node source.Node
+		want bool
+	}{
+		{assignment("vm.clone", str("x")), true},
+		{assignment("winssh.shell", str("x")), true},
+		{assignment("solaris.halt_timeout", num(1)), true},
+		{assignment("vm.colour", str("x")), false},
+	} {
+		_, err := Resolve([]Layer{project(tt.node)}, Options{})
+		diags, ok := errors.AsType[source.Diagnostics](err)
+		if !ok || diags.NotImplemented() != tt.want {
+			t.Errorf("%v: %v, want marked = %t", tt.node, err, tt.want)
+		}
 	}
 }

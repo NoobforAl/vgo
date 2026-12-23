@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,6 +72,51 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
+// panicked is what runMissing returns when the program ended with the panic of a
+// feature that is not implemented.
+const panicked = -1
+
+func runMissing(t *testing.T, app *App, inv Invocation, args ...string) (status int) {
+	t.Helper()
+	defer func() {
+		switch v := recover(); v.(type) {
+		case nil:
+		case notImplemented:
+			status = panicked
+		default:
+			panic(v)
+		}
+	}()
+	return run(context.Background(), t, app, inv, args...)
+}
+
+func TestNotImplementedPanics(t *testing.T) {
+	missing := apperr.New("config_invalid", "secret text")
+	missing.NotImplemented = true
+	for _, tt := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"by code", fmt.Errorf("up: %w", errNotImplemented), panicked},
+		{"one of several", errors.Join(errors.New("x"), errNotImplemented), panicked},
+		{"a bad configuration that needs it", missing, panicked},
+		{"another error", apperr.New(apperr.CodeUnsupported, "no"), 1},
+	} {
+		inv, rec := testInvocation(t)
+		app := NewApp(Command{Name: "up", Run: func(context.Context, *Invocation) (int, error) { return 1, tt.err }})
+		if got := runMissing(t, app, inv, "up"); got != tt.want {
+			t.Errorf("%s: status %d, want %d", tt.name, got, tt.want)
+		}
+		if !strings.Contains(rec.Text(), tt.err.Error()) {
+			t.Errorf("%s: the message was not shown: %q", tt.name, rec.Text())
+		}
+	}
+	if text := (notImplemented{}).Error(); strings.Contains(text, "secret") {
+		t.Errorf("the panic repeats the error: %s", text)
+	}
+}
+
 func TestGolden(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -85,13 +131,13 @@ func TestGolden(t *testing.T) {
 		{name: "unimplemented-help", args: []string{"help", "up"}},
 		{name: "unsupported-help", args: []string{"cloud", "auth", "--help"}},
 		{name: "login-help", args: []string{"login", "-h"}},
-		{name: "unimplemented", args: []string{"box", "add", "--force", "x"}, status: 1},
-		{name: "unsupported", args: []string{"login"}, status: 1},
+		{name: "unimplemented", args: []string{"box", "add", "--force", "x"}, status: panicked},
+		{name: "unsupported", args: []string{"login"}, status: panicked},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			inv, rec := testInvocation(t)
-			if status := run(context.Background(), t, NewApp(), inv, tt.args...); status != tt.status {
+			if status := runMissing(t, NewApp(), inv, tt.args...); status != tt.status {
 				t.Errorf("status = %d, want %d", status, tt.status)
 			}
 			golden(t, tt.name, rec.Text())
@@ -155,13 +201,10 @@ func TestCommandTable(t *testing.T) {
 		// Nothing that does nothing may succeed, whatever it is given.
 		for _, args := range [][]string{{name}, {name, "sub", "--flag"}, {name, "--", "-h"}} {
 			inv, rec := testInvocation(t)
-			if status := run(context.Background(), t, app, inv, args...); status != 1 {
-				t.Errorf("%q: status = %d, want 1", args, status)
+			if status := runMissing(t, app, inv, args...); status != panicked {
+				t.Errorf("%q: status = %d, want a panic", args, status)
 			}
-			class := "VGo::Errors::not_implemented"
-			if c.Unsupported != "" {
-				class = "VGo::Errors::unsupported"
-			}
+			const class = "VGo::Errors::not_implemented"
 			if got := rec.Text("machine"); !strings.HasPrefix(got, "error-exit,"+class+",") {
 				t.Errorf("%q: machine = %q, want error-exit %s", args, got, class)
 			}

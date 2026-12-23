@@ -16,7 +16,7 @@ import (
 
 // Errors about a machine that has to be up.
 var (
-	ErrWinRMProvider = apperr.New(apperr.CodeUnsupported,
+	ErrWinRMProvider = apperr.New(apperr.CodeNotImplemented,
 		"The machine '%{name}' uses the provider %{provider}, with which vgo cannot\n"+
 			"reach a machine over WinRM. Only virtualbox can.")
 	ErrVMNotCreated = apperr.New("vm_not_created",

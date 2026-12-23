@@ -32,8 +32,8 @@ var (
 	ErrPowerShell = pluginError("hyperv_powershell_error", "PowerShellError",
 		"A Hyper-V command of vgo (%{script}) failed:\n\n%{message}")
 	// ErrUnsupported: the configuration asks for something vgo does not do yet.
-	ErrUnsupported = apperr.New(apperr.CodeUnsupported,
-		"The Hyper-V provider of vgo does not support these settings yet. Nothing was\n"+
+	ErrUnsupported = apperr.New(apperr.CodeNotImplemented,
+		"The Hyper-V provider of vgo does not implement these settings yet. Nothing was\n"+
 			"changed. Remove them and try again:\n\n%{settings}")
 	ErrNoSwitches = pluginError("hyperv_no_switches", "NoSwitches",
 		"Hyper-V has no virtual switch, so the machine could not be reached. vgo does\n"+
@@ -85,7 +85,7 @@ var (
 	ErrNotSuspended = apperr.New("vm_not_suspended",
 		"The machine '%{name}' is not suspended: its state is '%{state}'. Run `vgo up`\n"+
 			"to start it.")
-	ErrPackage = apperr.New(apperr.CodeUnsupported,
+	ErrPackage = apperr.New(apperr.CodeNotImplemented,
 		"vgo cannot package a Hyper-V machine yet. Nothing was written. To make a box\n"+
 			"by hand: turn the machine off, export it with Export-VM, and put the folders\n"+
 			"\"Virtual Machines\" and \"Virtual Hard Disks\" of the export, with a\n"+

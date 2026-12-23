@@ -284,8 +284,8 @@ func TestToolErrors(t *testing.T) {
 		{`config.vm.provision "chef_zero", nodes_path: "gone"`, `"gone" does not exist`},
 		{`config.vm.provision "chef_client"`, "chef_server_url is required"},
 		{`config.vm.provision "chef_client", chef_server_url: "https://c/"`, "validation_key_path is required"},
-		{client + `, delete_node: true`, "delete_node is not supported"},
-		{client + `, delete_client: true`, "delete_client is not supported"},
+		{client + `, delete_node: true`, "delete_node is not implemented yet"},
+		{client + `, delete_client: true`, "delete_client is not implemented yet"},
 		{`config.vm.provision "chef_apply"`, "recipe is required"},
 		{`config.vm.provision "chef_apply", recipe: "x", run_list: ["a"]`, `unknown key "run_list"`},
 

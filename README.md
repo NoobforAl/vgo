@@ -109,7 +109,7 @@ only what you trust. See [docs/PLUGINS.md](docs/PLUGINS.md).
 |---|---|
 | [docs/USER.md](docs/USER.md) | User guide: install, first project, boxes, providers, completion, variables |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | How to write and install plugins |
-| [PLAN.md](PLAN.md) | What is left to do |
+| [internal/cli/notimplemented.go](internal/cli/notimplemented.go) | Features of Vagrant that are not implemented yet |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design |
 | [docs/PARITY.md](docs/PARITY.md) | Vagrant component to Go package map and status |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision records and open questions |

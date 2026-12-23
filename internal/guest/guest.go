@@ -42,8 +42,8 @@ var (
 	ErrNotWindows = apperr.New("guest_not_windows",
 		"The \"winrm\" communicator reaches Windows only, and config.vm.guest is %{value}.").
 		WithClass("Vagrant::Errors::GuestExplicitNotDetected")
-	ErrWindowsUnsupported = apperr.New(apperr.CodeUnsupported,
-		"%{what} is not supported in a Windows guest.")
+	ErrWindowsUnsupported = apperr.New(apperr.CodeNotImplemented,
+		"%{what} is not implemented yet for a Windows guest.")
 	ErrCommand = apperr.New("guest_command_failed",
 		"A command in the guest (%{what}) ended with status %{status}: %{output}")
 	ErrPublicKey = apperr.New("guest_bad_public_key",

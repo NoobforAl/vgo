@@ -84,16 +84,16 @@ func TestDockerRefused(t *testing.T) {
 		node source.Node
 		want string
 	}{
-		{assignment("compose", flag(true)), "Docker Compose is not supported"},
-		{assignment("compose_configuration", hash()), "Docker Compose is not supported"},
-		{assignment("force_host_vm", flag(true)), "Docker host VM is not supported"},
-		{assignment("vagrant_vagrantfile", str("host/Vagrantfile")), "Docker host VM is not supported"},
-		{assignment("vagrant_machine", str("host")), "Docker host VM is not supported"},
-		{assignment("git_repo", str("https://example.com/x.git")), "building from a git repository is not supported"},
+		{assignment("compose", flag(true)), "Docker Compose is not implemented yet"},
+		{assignment("compose_configuration", hash()), "Docker Compose is not implemented yet"},
+		{assignment("force_host_vm", flag(true)), "Docker host VM is not implemented yet"},
+		{assignment("vagrant_vagrantfile", str("host/Vagrantfile")), "Docker host VM is not implemented yet"},
+		{assignment("vagrant_machine", str("host")), "Docker host VM is not implemented yet"},
+		{assignment("git_repo", str("https://example.com/x.git")), "building from a git repository is not implemented yet"},
 		{assignment("password", str("hunter2")), "docker login"},
 		{assignment("username", str("me")), "docker login"},
 		{assignment("colour", str("red")), "unknown key \"colour\""},
-		{call("link", args(str("a:b"))), "docker.link is not supported"},
+		{call("link", args(str("a:b"))), "docker.link is not implemented yet"},
 		{call("run", nil), "unknown docker method"},
 		{assignment("create_args", str("--cpus=1")), "expected a list"},
 	} {

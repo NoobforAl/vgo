@@ -73,6 +73,12 @@ func (c *checker) errorf(pos source.Pos, format string, args ...any) {
 	c.add(source.Error, pos, format, args)
 }
 
+// missingf is errorf for a feature of Vagrant that vgo does not have yet.
+func (c *checker) missingf(pos source.Pos, format string, args ...any) {
+	c.errorf(pos, format, args...)
+	c.found[len(c.found)-1].NotImplemented = true
+}
+
 func (c *checker) warnf(pos source.Pos, format string, args ...any) {
 	c.add(source.Warning, pos, format, args)
 }

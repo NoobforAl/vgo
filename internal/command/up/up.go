@@ -50,7 +50,7 @@ func run(ctx context.Context, inv *cli.Invocation, registry core.Registry) (int,
 	destroyOnError := project.Negatable(fs, "destroy-on-error", true, "Destroy the machine if any fatal error happens")
 	parallel := project.Negatable(fs, "parallel", true, "Run in parallel if the provider supports it")
 	provider := fs.String("provider", "", "Back the machine with a specific provider")
-	installProvider := project.Negatable(fs, "install-provider", false, "Install the provider first (not supported yet)")
+	installProvider := project.Negatable(fs, "install-provider", false, "Install the provider first (not implemented yet)")
 	ignoreSpace := fs.Bool("ignore-disk-space", false, "Continue even if the disk looks too small")
 	ignoreSize := fs.Bool("ignore-resource-check", false,
 		"Continue even if memory or CPUs look too few")

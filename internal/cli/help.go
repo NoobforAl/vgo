@@ -50,10 +50,7 @@ func (a *App) listing(primaryOnly bool) (names, lines []string) {
 		c := a.commands[name]
 		// A command that does not work must not look as if it does.
 		var mark string
-		switch {
-		case c.Unsupported != "":
-			mark = "(not supported)"
-		case c.Run == nil:
+		if c.Run == nil {
 			mark = "(not yet)"
 		}
 		text := strings.TrimSpace(c.Synopsis + " " + mark)

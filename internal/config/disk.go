@@ -158,7 +158,7 @@ func (c *checker) disks(disks []*Disk) {
 		case "disk", "dvd":
 		case "floppy":
 			if c.env.provider == "virtualbox" {
-				c.errorf(d.Pos, "floppy disks are not supported by the virtualbox provider")
+				c.missingf(d.Pos, "floppy disks are not implemented yet for the virtualbox provider")
 			}
 		default:
 			c.errorf(d.Pos, "unknown disk type %q; accepted: disk, dvd, floppy", d.Type)

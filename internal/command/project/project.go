@@ -33,7 +33,7 @@ const Running core.StateID = "running"
 const NotCreatedMessage = "VM not created. Moving on..."
 
 // ErrFlagUnsupported reports an option whose feature vgo does not have yet.
-var ErrFlagUnsupported = apperr.New(apperr.CodeUnsupported, "%{flag} is not supported yet: %{reason}.")
+var ErrFlagUnsupported = apperr.New(apperr.CodeNotImplemented, "%{flag} is not implemented yet: %{reason}.")
 
 var errNothingLoaded = errors.New("load the project: nothing was loaded")
 
@@ -115,7 +115,7 @@ func (p *Project) Validate(u ui.UI, machines []*core.Machine) error {
 		}
 	}
 	if len(problems) > 0 {
-		return load.ErrInvalidConfig.With("errors", problems.Error())
+		return load.Invalid(problems) //nolint:wrapcheck // already a message for the user
 	}
 	return nil
 }

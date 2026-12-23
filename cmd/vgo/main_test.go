@@ -147,12 +147,12 @@ func TestBinary(t *testing.T) {
 	}{
 		{"version", []string{"--version"}, 0, []string{"vgo " + version}},
 		// Every command is done; those that never will be say so.
-		{"help marks unsupported commands", []string{"--help"}, 0, []string{"Common commands:", "(not supported)"}},
+		{"help marks unsupported commands", []string{"--help"}, 0, []string{"Common commands:", "(not yet)"}},
 		{"completion script", []string{"autocomplete", "script", "bash"}, 0, []string{"complete -o default -F _vgo vgo"}},
 		{"a machine command outside a project", []string{"up"}, 1, []string{"A Vagrant environment is required"}},
-		{"unsupported command", []string{"cloud", "auth", "login"}, 1, []string{"not supported"}},
-		{"machine readable error", []string{"--machine-readable", "cap"}, 1, []string{",,error-exit,VGo::Errors::unsupported,"}},
-		{"flags after -- are not global", []string{"cap", "--", "--version"}, 1, []string{"not supported"}},
+		{"unsupported command", []string{"cloud", "auth", "login"}, 2, []string{"not implemented yet", "panic: not implemented right now"}},
+		{"machine readable error", []string{"--machine-readable", "cap"}, 2, []string{",,error-exit,VGo::Errors::not_implemented,"}},
+		{"flags after -- are not global", []string{"cap", "--", "--version"}, 2, []string{"not implemented yet"}},
 		{"unknown command", []string{"nonsense"}, 1, []string{"Usage: vgo"}},
 		{"install list", []string{"install", "--list"}, 0, []string{"virtualbox", "hyperv"}},
 		{"log file", []string{"--log-file", logFile, "version"}, 0, []string{"Installed Version: " + version}},

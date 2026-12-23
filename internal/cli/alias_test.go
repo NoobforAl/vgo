@@ -77,9 +77,9 @@ func TestAliases(t *testing.T) {
 	}{
 		{name: "expanded with arguments", args: []string{"st", "web", "--", "-v"}, got: []string{"--fast", "web", "--", "-v"}},
 		{name: "alias of alias", args: []string{"two", "web"}, got: []string{"--fast", "again", "web"}},
-		{name: "built-in wins", args: []string{"up"}, status: 1, text: "`vgo up` command is not implemented"},
-		{name: "command alias wins", args: []string{"plugins"}, status: 1, text: "`vgo plugin` command is not implemented"},
-		{name: "to an unimplemented command", args: []string{"boot"}, status: 1, text: "phase 5"},
+		{name: "built-in wins", args: []string{"up"}, status: panicked, text: "`vgo up` command is not implemented"},
+		{name: "command alias wins", args: []string{"plugins"}, status: panicked, text: "`vgo plugin` command is not implemented"},
+		{name: "to an unimplemented command", args: []string{"boot"}, status: panicked, text: "phase 5"},
 		{name: "help of an alias", args: []string{"help", "st"}, got: []string{"--fast", "-h"}},
 		{name: "alias to help", args: []string{"helped", "version"}, text: "Usage: vgo version"},
 		{name: "refers to itself", args: []string{"self"}, status: 1, text: "runs itself"},
@@ -107,7 +107,7 @@ func TestAliases(t *testing.T) {
 			inv.Runner = fake
 			inv.Platform = testPlatform("linux", t.TempDir(), map[string]string{"VAGRANT_ALIAS_FILE": file})
 
-			if status := run(context.Background(), t, app, inv, tt.args...); status != tt.status {
+			if status := runMissing(t, app, inv, tt.args...); status != tt.status {
 				t.Errorf("status = %d, want %d (%s)", status, tt.status, rec.Text())
 			}
 			if !slices.Equal(got, tt.got) {

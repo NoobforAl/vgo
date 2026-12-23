@@ -64,7 +64,7 @@ func run(_ context.Context, inv *cli.Invocation) (int, error) {
 		inv.UI.Warn("Warning: " + d.String())
 	}
 	if len(problems) > 0 {
-		return 1, load.ErrInvalidConfig.With("errors", problems.Error())
+		return 1, load.Invalid(problems) //nolint:wrapcheck // already a message for the user
 	}
 	inv.UI.Info("Vagrantfile validated successfully.")
 	return 0, nil

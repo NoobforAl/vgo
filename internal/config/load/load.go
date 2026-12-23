@@ -148,8 +148,15 @@ func Load(p platform.Platform, plugins config.PluginTypes) (*Result, error) {
 // errors on.
 func invalid(err error) error {
 	if diags, ok := errors.AsType[source.Diagnostics](err); ok {
-		return ErrInvalidConfig.With("errors", diags.Error())
+		return Invalid(diags)
 	}
+	return err
+}
+
+// Invalid returns ErrInvalidConfig for the diagnostics.
+func Invalid(diags source.Diagnostics) error {
+	err := ErrInvalidConfig.With("errors", diags.Error())
+	err.NotImplemented = diags.NotImplemented()
 	return err
 }
 
