@@ -23,7 +23,7 @@ endif
 .PHONY: help tools build fmt fix fmt-check tidy-check vet lint lint-ci lint-extra \
 	lint-staticcheck lint-nilaway lint-errcheck lint-shadow lint-wrapcheck \
 	lint-deadcode lint-revive test race race-docker test-ssh-docker test-netfolders-docker integration integration-libvirt vuln sec cross \
-	cross-one check licenses release-snapshot smoke fuzz \
+	cross-one check licenses release-snapshot release-archives smoke fuzz \
 	installer smoke-installer winget-manifests
 
 help:
@@ -45,6 +45,7 @@ help:
 	$(info make cross       build and vet for Linux and macOS)
 	$(info make licenses    check and collect the licences of all dependencies)
 	$(info make release-snapshot  build the release archives into dist/, no publishing)
+	$(info make release-archives  the same for the tag on this commit)
 	$(info make smoke       check the archives in dist/, run the one for this computer)
 	$(info make installer   build the Windows installers from dist/, needs Windows and .NET)
 	$(info make smoke-installer  check them; INSTALL=1 also installs and removes vgo)
@@ -193,6 +194,11 @@ licenses:
 # module, tools/release/go.mod.
 release-snapshot:
 	$(GO) tool -modfile=tools/release/go.mod goreleaser release --snapshot --clean
+
+# The same with the version of the tag on this commit, for
+# .github/workflows/release.yml. Publishes nothing itself.
+release-archives:
+	$(GO) tool -modfile=tools/release/go.mod goreleaser release --clean --skip=publish
 
 smoke:
 	$(GO) run ./tools/smoke

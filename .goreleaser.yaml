@@ -1,4 +1,5 @@
 # GoReleaser v2. Builds the release archives; nothing is published or signed.
+# .github/workflows/release.yml puts them into a draft release.
 # Local test: make release-snapshot, then make smoke.
 version: 2
 

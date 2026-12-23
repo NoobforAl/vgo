@@ -50,6 +50,10 @@ make help             # all developer commands
 make installer        # Windows: the .msi files, after make release-snapshot
 ```
 
+To make a release, push a tag such as `v1.2.3` on a commit whose CI run passed. GitHub
+then builds the archives and the Windows installers and puts them into a draft
+release, which you publish by hand.
+
 Some boxes turn the `/vagrant` folder off in their own settings (the `generic/*`
 boxes do). To share the project directory with them, say so in
 `Vagrantfile.hcl`:

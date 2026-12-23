@@ -1,0 +1,81 @@
+# A pushed tag such as v1.2.3 builds the archives for all systems and the Windows
+# installers, checks them, and puts them into a draft release. Nobody sees a draft
+# until it is published on GitHub. Nothing is signed.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  archives:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # GoReleaser reads the tags for the version.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          # The newest patch release: older ones have known vulnerabilities.
+          check-latest: true
+      - run: make release-archives
+      - run: make smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archives
+          if-no-files-found: error
+          # What the installer tool reads, and the archives.
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.txt
+            dist/metadata.json
+            dist/artifacts.json
+
+  installers:
+    needs: archives
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          check-latest: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: archives
+          path: dist
+      - run: make installer
+      - run: make smoke-installer INSTALL=1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.msi
+            dist/checksums.txt
+
+  draft:
+    needs: installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: files
+      - run: sha256sum --check checksums.txt
+        working-directory: files
+      - run: gh release create "$TAG" files/* --draft --verify-tag --title "vgo $TAG" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
