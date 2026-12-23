@@ -18,6 +18,14 @@ func diskFree(path string) (uint64, error) {
 	return uint64(s.Bavail) * uint64(s.Bsize), nil // #nosec G115 -- a block size is never negative
 }
 
+func owner(path string) (uid, gid uint32, err error) {
+	var s unix.Stat_t
+	if err := unix.Stat(path, &s); err != nil {
+		return 0, 0, fmt.Errorf("find the owner of %q: %w", path, err)
+	}
+	return s.Uid, s.Gid, nil
+}
+
 func isAdmin() (bool, error) {
 	return os.Geteuid() == 0, nil
 }

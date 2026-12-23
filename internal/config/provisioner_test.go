@@ -108,7 +108,7 @@ func TestDockerProvisioner(t *testing.T) {
 		`    auto_assign_name: false, args: "-p 5432:5432 -v '/a b:/data'", cmd: "sh -c 'echo $X; true'"`,
 		`end`)
 	p := provisionsOf(t, env, err)[0]
-	if p.Type != "docker" || p.Run.V != "always" || p.Unchecked != nil {
+	if p.Type != "docker" || p.Run.V != "always" || p.Shell != nil {
 		t.Errorf("%+v", p)
 	}
 	check("ruby", p.Container)

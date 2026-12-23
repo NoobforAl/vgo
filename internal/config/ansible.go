@@ -454,26 +454,28 @@ func (a *Ansible) finalized(kind string) *Ansible {
 	return &out
 }
 
+// textsIn returns every string inside a value.
+func textsIn(v any) []string {
+	var out []string
+	switch v := v.(type) {
+	case string:
+		out = append(out, v)
+	case []any:
+		for _, x := range v {
+			out = append(out, textsIn(x)...)
+		}
+	case map[string]any:
+		for _, x := range v {
+			out = append(out, textsIn(x)...)
+		}
+	}
+	return out
+}
+
 // secretsOf returns the values of the variables, in the forms in which they
 // may be shown.
 func (a *Ansible) secretsOf() []string {
-	var values []string
-	var walk func(v any)
-	walk = func(v any) {
-		switch v := v.(type) {
-		case string:
-			values = append(values, v)
-		case []any:
-			for _, x := range v {
-				walk(x)
-			}
-		case map[string]any:
-			for _, x := range v {
-				walk(x)
-			}
-		}
-	}
-	walk(a.ExtraVars.V.Vars)
+	values := textsIn(a.ExtraVars.V.Vars)
 	for _, h := range a.HostVars.V {
 		values = append(values, h.Values...)
 	}
@@ -486,6 +488,12 @@ func (a *Ansible) secretsOf() []string {
 			values = append(values, value)
 		}
 	}
+	return shownForms(values)
+}
+
+// shownForms returns the values in the forms in which a command or a tool may
+// show them. Empty ones are left out.
+func shownForms(values []string) []string {
 	var out []string
 	for _, v := range values {
 		if v == "" {

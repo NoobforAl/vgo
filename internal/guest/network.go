@@ -28,6 +28,7 @@ var templates = template.Must(template.ParseFS(templateFiles, "templates/*.tmpl"
 // link is one interface to set up, as the templates see it. Every value is made
 // by vgo or has been checked.
 type link struct {
+	Adapter int // counts the adapters of the machine from 0
 	Device  string
 	MAC     string // aa:bb:cc:dd:ee:ff
 	DHCP    bool
@@ -75,7 +76,7 @@ func checkNetwork(n core.GuestNetwork) (link, error) {
 	if !macPattern.MatchString(n.MAC) {
 		return bad("its hardware address " + quote(n.MAC) + " is not twelve hexadecimal digits")
 	}
-	l := link{DHCP: n.DHCP, IPv6: n.IPv6}
+	l := link{Adapter: n.Interface, DHCP: n.DHCP, IPv6: n.IPv6}
 	for i := 0; i < len(n.MAC); i += 2 {
 		if i > 0 {
 			l.MAC += ":"
@@ -175,6 +176,21 @@ func findDevices(ctx context.Context, c core.Communicator, links []link) error {
 // Interfaces with auto_config false are left alone, and the NAT adapter is never
 // touched.
 func (g networked) ConfigureNetworks(ctx context.Context, c core.Communicator, networks []core.GuestNetwork) error {
+	links, err := checkNetworks(networks)
+	if err != nil {
+		return err
+	}
+	if len(links) > 0 {
+		if err := findDevices(ctx, c, links); err != nil {
+			return err
+		}
+	}
+	return g.configure(ctx, c, links)
+}
+
+// checkNetworks turns the networks into links, without those that vgo is to
+// leave alone.
+func checkNetworks(networks []core.GuestNetwork) ([]link, error) {
 	var links []link
 	seen := map[int]bool{}
 	for _, n := range networks {
@@ -183,28 +199,53 @@ func (g networked) ConfigureNetworks(ctx context.Context, c core.Communicator, n
 		}
 		l, err := checkNetwork(n)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if seen[n.Interface] {
-			return ErrNetwork.With("adapter", n.Interface).With("reason", "it is listed twice")
+			return nil, ErrNetwork.With("adapter", n.Interface).With("reason", "it is listed twice")
 		}
 		seen[n.Interface] = true
 		links = append(links, l)
 	}
-	if len(links) > 0 {
-		if err := findDevices(ctx, c, links); err != nil {
-			return err
+	return links, nil
+}
+
+// onlyIPv4 refuses a static IPv6 address, for a system Vagrant has no settings
+// for.
+func onlyIPv4(name string, links []link) error {
+	for _, l := range links {
+		if l.IPv6 {
+			return ErrNetwork.With("adapter", l.Adapter).
+				With("reason", "vgo cannot set up IPv6 addresses in the guest "+name)
 		}
 	}
+	return nil
+}
 
+// configure hands the links to what sets networks up in the system.
+func (g networked) configure(ctx context.Context, c core.Communicator, links []link) error {
 	switch {
-	case g.name == Alpine:
+	case g.kind == Alpine:
 		return g.ifupdown(ctx, c, links)
-	case g.name == Debian || g.name == Ubuntu:
+	case g.kind == Debian || g.kind == Ubuntu:
 		return g.debian(ctx, c, links)
 	case g.redHat():
 		return redhat(ctx, c, links)
-	case g.name == Amazon:
+	case g.kind == PLD:
+		return ifcfgNetworks(ctx, c, pldScripts, links)
+	case g.kind == Alt:
+		return alt(ctx, c, links)
+	case g.kind == CoreOS || g.kind == Photon:
+		return networkdNetworks(ctx, c, links)
+	case g.kind == Gentoo:
+		return gentoo(ctx, c, links)
+	case g.kind == NixOS:
+		return nixNetworks(ctx, c, links)
+	case g.kind == Slackware:
+		return slackware(ctx, c, links)
+	case g.kind == TinyCore:
+		return tinyCore(ctx, c, links)
+	case g.kind == Amazon:
 		networkd, err := active(ctx, c, "systemd-networkd")
 		if err != nil {
 			return err
@@ -213,9 +254,9 @@ func (g networked) ConfigureNetworks(ctx context.Context, c core.Communicator, n
 			return g.debian(ctx, c, links)
 		}
 		return redhat(ctx, c, links)
-	case g.name == SUSE:
+	case g.kind == SUSE:
 		return suse(ctx, c, links)
-	case g.name == Arch:
+	case g.kind == Arch:
 		return arch(ctx, c, links)
 	}
 	return ErrNetworkUnsupported.With("reason", "the guest "+g.name+" is not known")

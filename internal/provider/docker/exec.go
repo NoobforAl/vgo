@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/client"
@@ -20,6 +21,33 @@ func orDiscard(w io.Writer) io.Writer {
 		return io.Discard
 	}
 	return w
+}
+
+// sizePeriod is how often the size of the terminal is looked at. Windows has no
+// signal for a change.
+const sizePeriod = 250 * time.Millisecond
+
+// followSize gives the terminal of a program in a container the size of the
+// local one, now and after each change, until ctx ends.
+func followSize(ctx context.Context, s core.Streams, resize func(ctx context.Context, columns, rows uint) error) {
+	if s.Size == nil {
+		return
+	}
+	ticker := time.NewTicker(sizePeriod)
+	defer ticker.Stop()
+	var columns, rows uint
+	for {
+		// The program may not have started yet, or have ended: a size that was
+		// not taken is offered again.
+		if c, r, ok := s.Size(); ok && (c != columns || r != rows) && resize(ctx, c, r) == nil {
+			columns, rows = c, r
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 // stream connects the streams of a program in a container until its output
@@ -103,6 +131,17 @@ func (p *provider) ExecContainer(ctx context.Context, c core.ContainerCommand, s
 		return 0, fmt.Errorf("start the command in the container: %w", err)
 	}
 	defer attached.Close()
+	if c.TTY {
+		sizing, stop := context.WithCancel(ctx)
+		defer stop()
+		go followSize(sizing, s, func(ctx context.Context, columns, rows uint) error {
+			_, err := api.ExecResize(ctx, made.ID, client.ExecResizeOptions{Width: columns, Height: rows})
+			if err != nil {
+				return fmt.Errorf("resize the terminal: %w", err)
+			}
+			return nil
+		})
+	}
 	if err := stream(ctx, attached.HijackedResponse, s, input, c.TTY); err != nil {
 		return 0, err
 	}

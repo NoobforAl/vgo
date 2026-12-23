@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/NoobforAl/vgo/internal/pluginhost"
+	"github.com/NoobforAl/vgo/internal/pluginproto"
 	"github.com/NoobforAl/vgo/pkg/sdk"
 )
 
@@ -96,6 +97,42 @@ func (s *Store) SyncedFolder(ctx context.Context, kind string, log func(string))
 		return nil, nil, err
 	}
 	return syncedFolder{name, client.SyncedFolder(kind)}, stop, nil
+}
+
+// InstalledProvider is a provider that an installed plugin has.
+type InstalledProvider struct {
+	pluginproto.Provider
+	Plugin string // the name of the plugin
+}
+
+// Providers lists the providers of the installed plugins as their records
+// describe them. It starts no plugin.
+func (s *Store) Providers() []InstalledProvider {
+	plugins, _, err := s.List()
+	if err != nil {
+		return nil
+	}
+	var out []InstalledProvider
+	for _, p := range plugins {
+		for _, d := range p.Providers {
+			taken := slices.ContainsFunc(out, func(o InstalledProvider) bool { return o.Type == d.Type })
+			if !taken && !Builtin(Provider, d.Type) {
+				out = append(out, InstalledProvider{Provider: d, Plugin: p.Name})
+			}
+		}
+	}
+	return out
+}
+
+// StartProvider starts the plugin that has the provider. The caller calls stop
+// when it is done. Unlike those of the other kinds, the errors of the provider
+// do not name the plugin.
+func (s *Store) StartProvider(ctx context.Context, kind string, log func(string)) (*pluginhost.Provider, func() error, error) {
+	client, _, stop, err := s.startType(ctx, Provider, kind, log)
+	if err != nil {
+		return nil, nil, err
+	}
+	return client.Provider(kind), stop, nil
 }
 
 // provisioner names the plugin in the errors of its provisioner.

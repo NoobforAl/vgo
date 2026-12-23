@@ -100,11 +100,22 @@ func build(name string, commands, provisioners, folders []string) sdk.Plugin {
 	return p
 }
 
+func withProviders(name string, types ...string) sdk.Plugin {
+	p := build(name, nil, nil, nil)
+	for _, t := range types {
+		p.Providers = append(p.Providers, sdk.ProviderFactory{
+			Type: t, New: func() sdk.Provider { return struct{ sdk.Provider }{} }, BoxFormats: list("virtualbox"),
+		})
+	}
+	return p
+}
+
 func list(s ...string) []string { return s }
 
 func serveTestPlugin(which string) {
 	plugins := map[string]func() sdk.Plugin{
 		"alpha": func() sdk.Plugin { return build("alpha", list("hello"), list("alpha-prov"), list("alphafs")) },
+		"gamma": func() sdk.Plugin { return withProviders("gamma", "gamma-vm") },
 		"beta":  func() sdk.Plugin { return build("beta", list("bye"), list("beta-prov"), nil) },
 		// Another alpha that may not be installed.
 		"alpha-bad": func() sdk.Plugin { return build("alpha", list("hello", "up"), nil, nil) },
@@ -113,6 +124,9 @@ func serveTestPlugin(which string) {
 		"builtin-alias":       func() sdk.Plugin { return build("x", list("plugins"), nil, nil) },
 		"builtin-provisioner": func() sdk.Plugin { return build("x", nil, list("shell"), nil) },
 		"builtin-folder":      func() sdk.Plugin { return build("x", nil, nil, list("rsync")) },
+		"builtin-provider":    func() sdk.Plugin { return withProviders("x", "docker") },
+		"planned-provider":    func() sdk.Plugin { return withProviders("x", "libvirt") },
+		"taken-provider":      func() sdk.Plugin { return withProviders("x", "gamma-vm") },
 		"taken-command":       func() sdk.Plugin { return build("x", list("hello"), nil, nil) },
 		"taken-provisioner":   func() sdk.Plugin { return build("x", nil, list("alpha-prov"), nil) },
 		"taken-folder":        func() sdk.Plugin { return build("x", nil, nil, list("alphafs")) },
@@ -246,7 +260,7 @@ func TestInstallListUseUninstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{fmt.Sprintf(`"protocol": %d`, pluginproto.Version), `"name": "alpha"`, `"program": "vgo-plugin-alpha`, `"alpha-prov"`, `"alphafs"`, `"hello"`} {
+	for _, part := range []string{fmt.Sprintf(`"protocol": %d`, pluginproto.Oldest), `"name": "alpha"`, `"program": "vgo-plugin-alpha`, `"alpha-prov"`, `"alphafs"`, `"hello"`} {
 		if !strings.Contains(string(data), part) {
 			t.Errorf("the record has no %s:\n%s", part, data)
 		}
@@ -387,7 +401,11 @@ func TestFailedInstallKeepsTheOldOne(t *testing.T) {
 func TestCollisions(t *testing.T) {
 	s, home := newStore(t)
 	mustInstall(t, s, "alpha")
+	mustInstall(t, s, "gamma")
 	for which, want := range map[string]string{
+		"builtin-provider":    `vgo keeps the provider name "docker"`,
+		"planned-provider":    `vgo keeps the provider name "libvirt"`,
+		"taken-provider":      `the plugin "gamma" already provides the provider "gamma-vm"`,
 		"builtin-command":     `vgo already has the command "status"`,
 		"builtin-alias":       `vgo already has the command "plugins"`,
 		"builtin-provisioner": `vgo already has the provisioner "shell"`,
@@ -411,8 +429,38 @@ func TestCollisions(t *testing.T) {
 			t.Errorf("%s: %v", which, err)
 		}
 	}
-	if got := entries(t, home); !slices.Equal(got, list("alpha")) {
+	if got := entries(t, home); !slices.Equal(got, list("alpha", "gamma")) {
 		t.Errorf("left behind: %q", got)
+	}
+}
+
+// The record says what a provider can do, so nothing is started to know it.
+func TestProviders(t *testing.T) {
+	s, home := newStore(t)
+	mustInstall(t, s, "alpha")
+	mustInstall(t, s, "gamma")
+	record, err := os.ReadFile(filepath.Join(home, "plugins", "gamma", RecordName))
+	if err != nil || !strings.Contains(string(record), fmt.Sprintf(`"protocol": %d`, pluginproto.Version)) {
+		t.Errorf("%v: %s", err, record)
+	}
+	// Programs that cannot run, to be sure.
+	for _, name := range []string{"alpha", "gamma"} {
+		programs, err := filepath.Glob(filepath.Join(home, "plugins", name, "vgo-plugin-*"))
+		if err != nil || len(programs) != 1 {
+			t.Fatal(programs, err)
+		}
+		// Removed first: it may be a link to this program, which runs.
+		if err := errors.Join(os.Remove(programs[0]), os.WriteFile(programs[0], nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := s.Providers()
+	if len(got) != 1 || got[0].Plugin != "gamma" || got[0].Type != "gamma-vm" || got[0].Snapshots ||
+		!slices.Equal(got[0].BoxFormats, list("virtualbox")) {
+		t.Errorf("providers %+v", got)
+	}
+	if _, _, err := s.StartProvider(t.Context(), "gone", nil); !errors.Is(err, ErrNoType) {
+		t.Errorf("a provider that no plugin has: %v", err)
 	}
 }
 

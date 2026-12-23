@@ -38,7 +38,7 @@ import (
 
 // Parse reads one HCL configuration file. The path is used in positions and src
 // is its content. The error is source.Diagnostics.
-func Parse(path string, src []byte) (*source.File, error) {
+func Parse(path string, src []byte, plugins ...string) (*source.File, error) {
 	src = bytes.TrimPrefix(src, []byte("\xef\xbb\xbf"))
 	if diags := guard(path, src); len(diags) > 0 {
 		return nil, diags
@@ -55,7 +55,7 @@ func Parse(path string, src []byte) (*source.File, error) {
 		return nil, source.Errorf(source.Pos{File: path}, "the file is not HCL native syntax")
 	}
 
-	r := &reader{path: path, file: &source.File{Path: path, Warnings: convert(path, hclDiags)}}
+	r := &reader{path: path, plugins: plugins, file: &source.File{Path: path, Warnings: convert(path, hclDiags)}}
 	nodes := r.nodes(body, scope{kind: rootScope})
 	if len(r.errs) > 0 {
 		return nil, append(r.errs, r.file.Warnings...)
@@ -153,9 +153,10 @@ func (s scope) config() bool { return s.kind == rootScope || s.kind == configSco
 func (s scope) path(name string) []string { return append(slices.Clone(s.prefix), name) }
 
 type reader struct {
-	path string
-	file *source.File
-	errs source.Diagnostics
+	path    string
+	plugins []string // the providers of plugins
+	file    *source.File
+	errs    source.Diagnostics
 }
 
 func (r *reader) pos(rng hcl.Range) source.Pos {
@@ -411,7 +412,7 @@ func (r *reader) provision(b *hclsyntax.Block, path []string) source.Call {
 func (r *reader) provider(b *hclsyntax.Block, path []string) source.Call {
 	blk := &source.Block{Pos: r.pos(b.OpenBraceRange)}
 	c := source.Call{Path: path, Args: r.labelValues(b), Block: blk, Pos: r.pos(b.TypeRange)}
-	if !slices.Contains(source.KnownProviders, b.Labels[0]) {
+	if name := b.Labels[0]; !slices.Contains(source.KnownProviders, name) && !slices.Contains(r.plugins, name) {
 		blk.Skipped = true
 		return c
 	}

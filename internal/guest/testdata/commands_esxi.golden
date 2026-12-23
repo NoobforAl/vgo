@@ -1,0 +1,18 @@
+localcli network nic list
+(
+set -e
+if localcli network ip interface ipv4 get -i vmk1 >/dev/null 2>&1; then localcli network ip interface remove -i vmk1; fi
+if localcli network vswitch standard list -v vSwitch1 >/dev/null 2>&1; then localcli network vswitch standard remove -v vSwitch1; fi
+localcli network vswitch standard add -v vSwitch1
+localcli network vswitch standard uplink add -v vSwitch1 -u vmnic1
+localcli network vswitch standard portgroup add -v vSwitch1 -p VagrantNetwork1
+localcli network ip interface add -i vmk1 -p VagrantNetwork1
+localcli network ip interface ipv4 set -i vmk1 -t dhcp
+if localcli network ip interface ipv4 get -i vmk2 >/dev/null 2>&1; then localcli network ip interface remove -i vmk2; fi
+if localcli network vswitch standard list -v vSwitch2 >/dev/null 2>&1; then localcli network vswitch standard remove -v vSwitch2; fi
+localcli network vswitch standard add -v vSwitch2
+localcli network vswitch standard uplink add -v vSwitch2 -u vmnic2
+localcli network vswitch standard portgroup add -v vSwitch2 -p VagrantNetwork2
+localcli network ip interface add -i vmk2 -p VagrantNetwork2
+localcli network ip interface ipv4 set -i vmk2 -t static --ipv4 192.168.56.10 --netmask 255.255.255.0
+)

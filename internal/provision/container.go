@@ -177,7 +177,7 @@ const apt = "DEBIAN_FRONTEND=noninteractive apt-get "
 
 // dockerInstall are the commands Vagrant installs Docker with, by guest.
 func dockerInstall(ctx context.Context, in inside) ([]string, error) {
-	switch name := in.t.Guest.Name(); name {
+	switch name := in.t.Guest.Name(); guest.Family(name) {
 	case guest.Debian, guest.Ubuntu:
 		return []string{
 			apt + "update -qq -y",
@@ -211,7 +211,7 @@ func dockerInstall(ctx context.Context, in inside) ([]string, error) {
 
 // startDocker asks the guest to start the daemon, where vgo knows how.
 func startDocker(ctx context.Context, in inside) error {
-	switch in.t.Guest.Name() {
+	switch guest.Family(in.t.Guest.Name()) {
 	case guest.Debian, guest.Ubuntu:
 		return in.sudo(ctx, "start the Docker service", "service docker start")
 	case guest.CentOS, guest.Fedora:
@@ -305,7 +305,7 @@ func ensurePodman(ctx context.Context, in inside) error {
 	refuse := ErrInstall.With("provisioner", label(in.p)).With("software", "Podman").With("guest", in.t.Guest.Name()).
 		With("supported", "centos, and redhat, rocky and alma of version 7 or 8")
 	var lines []string
-	switch in.t.Guest.Name() {
+	switch guest.Family(in.t.Guest.Name()) {
 	case guest.CentOS:
 		lines = []string{"yum -q -y install podman"}
 	case guest.RedHat, guest.Rocky, guest.Alma:

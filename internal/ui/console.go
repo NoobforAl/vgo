@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -30,8 +31,11 @@ type Config struct {
 	In       io.Reader // nil means os.Stdin
 	Out, Err io.Writer // nil means os.Stdout and os.Stderr
 	InTTY    bool      // whether In is a terminal
-	Scrubber *secrets.Scrubber
-	Now      func() time.Time // nil means time.Now
+	// ReadSecret reads a password. Nil reads it from In, a terminal, and turns
+	// its echo off meanwhile.
+	ReadSecret func(ctx context.Context) ([]byte, error)
+	Scrubber   *secrets.Scrubber
+	Now        func() time.Time // nil means time.Now
 }
 
 // The message kinds, as named in machine-readable "ui" records.

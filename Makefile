@@ -22,8 +22,9 @@ endif
 
 .PHONY: help tools build fmt fix fmt-check tidy-check vet lint lint-ci lint-extra \
 	lint-staticcheck lint-nilaway lint-errcheck lint-shadow lint-wrapcheck \
-	lint-deadcode lint-revive test race race-docker test-ssh-docker integration vuln sec cross \
-	cross-one check licenses release-snapshot smoke fuzz
+	lint-deadcode lint-revive test race race-docker test-ssh-docker test-netfolders-docker integration integration-libvirt vuln sec cross \
+	cross-one check licenses release-snapshot smoke fuzz \
+	installer smoke-installer winget-manifests
 
 help:
 	$(info make build       build dist/vgo$(EXE))
@@ -36,13 +37,18 @@ help:
 	$(info make race        race tests, needs gcc)
 	$(info make race-docker race tests in a Linux container)
 	$(info make test-ssh-docker SSH tests in a Linux container, where antivirus blocks them)
+	$(info make test-netfolders-docker real NFS and Samba in a privileged container)
 	$(info make integration test with a real VirtualBox machine)
+	$(info make integration-libvirt test libvirt in a Linux container, with emulated machines)
 	$(info make vuln        known vulnerabilities)
 	$(info make sec         security scan)
 	$(info make cross       build and vet for Linux and macOS)
 	$(info make licenses    check and collect the licences of all dependencies)
 	$(info make release-snapshot  build the release archives into dist/, no publishing)
 	$(info make smoke       check the archives in dist/, run the one for this computer)
+	$(info make installer   build the Windows installers from dist/, needs Windows and .NET)
+	$(info make smoke-installer  check them; INSTALL=1 also installs and removes vgo)
+	$(info make winget-manifests URL=...  winget files for a published release)
 	$(info make fuzz        run every fuzz target for FUZZTIME ($(FUZZTIME)) each)
 	$(info make check       everything CI checks, except the race tests)
 	$(info make tools       install golangci-lint $(GOLANGCI_VERSION))
@@ -132,11 +138,35 @@ test-ssh-docker: export MSYS_NO_PATHCONV := 1
 test-ssh-docker:
 	docker run --rm -v "$(CURDIR):/src:ro" -w /src golang:1.27 go test -count=1 ./internal/communicator/ssh/
 
+# Real tests of the NFS and SMB synced folders: a kernel NFS server, sudo, and
+# Samba in the place of Windows. The container is privileged and makes the kernel
+# of Docker load the nfsd and cifs modules.
+test-netfolders-docker: export MSYS_NO_PATHCONV := 1
+test-netfolders-docker:
+	docker build -q -t vgo-netfolders "$(CURDIR)/test/netfolders"
+	docker run --rm --privileged --cpus 2 --memory 3g --tmpfs /tmp:exec,mode=1777 -v /lib/modules:/lib/modules:ro \
+		-v "$(CURDIR):/src:ro" vgo-netfolders sh /src/test/netfolders/run.sh
+
 # Creates, starts and removes a real virtual machine. Needs VirtualBox and the
 # test box (VGO_TEST_BOX). The Debian tests need VGO_TEST_DEBIAN_BOX or its box in
 # testboxes/, and VGO_TEST_APK_MIRROR names a faster Alpine mirror.
 integration:
 	go test -tags integration -count=1 -v -timeout 150m ./test/integration
+
+# Runs libvirt and QEMU in a privileged container and works on emulated machines
+# there, so it needs Docker but neither Linux nor KVM. VGO_TEST_LIBVIRT_BOX is the
+# box file. --init collects the QEMU processes that end; without it libvirt waits
+# for them. The volumes keep the Go caches for the next run.
+LIBVIRT_IMAGE ?= vgo-libvirt-test
+VGO_TEST_LIBVIRT_BOX ?= $(CURDIR)/testboxes/generic-alpine319-4.3.12/libvirt-amd64.box
+integration-libvirt: export MSYS_NO_PATHCONV := 1
+integration-libvirt:
+	docker build -t $(LIBVIRT_IMAGE) test/libvirt
+	docker run --rm --init --privileged --cpus 2 --memory 3g \
+		-v "$(CURDIR):/src:ro" -v "$(VGO_TEST_LIBVIRT_BOX):/box/libvirt.box:ro" \
+		-v $(LIBVIRT_IMAGE)-build:/root/.cache/go-build -v $(LIBVIRT_IMAGE)-mod:/go/pkg/mod \
+		-e VGO_TEST_LIBVIRT_BOX=/box/libvirt.box -e CGO_ENABLED=0 -e GOFLAGS -w /src $(LIBVIRT_IMAGE) \
+		go test -tags integration -count=1 -v -timeout 90m -run "$(or $(RUN),Libvirt)" ./test/integration
 
 vuln:
 	$(TOOL) govulncheck ./...
@@ -165,6 +195,19 @@ release-snapshot:
 
 smoke:
 	$(GO) run ./tools/smoke
+
+# Run release-snapshot first. WiX is pinned in
+# tools/installer/.config/dotnet-tools.json. The installers are not signed.
+installer:
+	$(GO) run ./tools/installer build
+
+# INSTALL=1 installs, upgrades and uninstalls vgo for the current user.
+smoke-installer:
+	$(GO) run ./tools/installer smoke $(if $(filter 1,$(INSTALL)),-install)
+
+# URL is the folder the release files are downloaded from. Publishes nothing.
+winget-manifests:
+	$(GO) run ./tools/installer winget -url "$(URL)"
 
 # One target after another; a new FuzzXxx function is found by itself.
 fuzz:

@@ -8,8 +8,8 @@
 //	}
 //
 // "vgo plugin create" writes such a project and "vgo plugin install" adds it. A
-// plugin can add commands, provisioners and synced folder types; providers are
-// not part of the interface. It may still change before the first release.
+// plugin can add commands, provisioners, synced folder types and providers. The
+// interface may still change before the first release.
 //
 // A plugin runs on the host with the rights of the user who runs vgo.
 package sdk
@@ -28,6 +28,7 @@ type Plugin struct {
 	Commands      []Command
 	Provisioners  []ProvisionerFactory
 	SyncedFolders []SyncedFolderFactory
+	Providers     []ProviderFactory
 }
 
 // Command is a subcommand of vgo.

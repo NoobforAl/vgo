@@ -656,3 +656,41 @@ func TestWaitReadyStopsAtTheLimitWhenNothingAnswers(t *testing.T) {
 		t.Errorf("WaitReady gave up after %s, the limit was 4s", elapsed)
 	}
 }
+
+// A machine that froze right after the login: the connection stands and nothing
+// is answered any more. Without keepalive only the time limit ends the wait.
+func TestWaitReadyStopsAtTheLimitWhenTheMachineFreezesAfterTheLogin(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	server := &xssh.ServerConfig{NoClientAuth: true}
+	server.AddHostKey(newHostKey(t))
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			t.Cleanup(func() { _ = conn.Close() })
+			// The channels and requests of the client are never looked at.
+			go func() { _, _, _, _ = xssh.NewServerConn(conn, server) }()
+		}
+	}()
+	m := newMachine(t, func(cfg *config.SSH) { cfg.KeepAlive.V = false; cfg.Password.V = "p" })
+	c := connectTestCommunicator(t, m, infoAt(l.Addr().(*net.TCPAddr).Port))
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	done := make(chan error, 1)
+	go func() { done <- c.WaitReady(ctx) }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotReady) {
+			t.Errorf("WaitReady: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("WaitReady still waits, long after its limit")
+	}
+}

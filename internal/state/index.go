@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -39,6 +40,20 @@ type Entry struct {
 	DotfileDir      string    `json:"dotfile_dir"`
 	VagrantfileName string    `json:"vagrantfile_name"`
 	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+// MachineID returns the provider's ID of the machine, or "" when it no longer
+// exists. It is an error when the project cannot be looked at, such as on a
+// drive that is not there.
+func (e Entry) MachineID() (string, error) {
+	if _, err := os.Stat(e.DotfileDir); err != nil {
+		return "", fmt.Errorf("look at the project of machine %q: %w", e.Name, err)
+	}
+	data, err := readFile(filepath.Join(e.DotfileDir, machinesDir, e.Name, e.Provider, idFile))
+	if err = ignoreMissing(err); err != nil {
+		return "", fmt.Errorf("read the ID of machine %q: %w", e.Name, err)
+	}
+	return strings.TrimSpace(string(data)), nil
 }
 
 type indexData struct {

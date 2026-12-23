@@ -17,6 +17,8 @@ import (
 	"github.com/NoobforAl/vgo/internal/apperr"
 	"github.com/NoobforAl/vgo/internal/cli"
 	"github.com/NoobforAl/vgo/internal/command/project"
+	"github.com/NoobforAl/vgo/internal/core"
+	"github.com/NoobforAl/vgo/internal/pluginstore"
 )
 
 const name = "autocomplete"
@@ -48,20 +50,28 @@ var errNotInstalled = apperr.New("autocomplete_not_installed",
 var errProfile = apperr.New("autocomplete_profile",
 	"The shell profile %{path} was not changed: %{reason}")
 
-// Command returns "vgo autocomplete". commands gives the command table when the
-// command runs, so plugin commands are in it.
-func Command(commands func() []cli.Command) cli.Command {
+// Sources are where the words that completion offers come from.
+type Sources struct {
+	// Commands gives the command table when completion runs, so plugin commands
+	// are in it.
+	Commands func() []cli.Command
+	Registry core.Registry
+	Plugins  *pluginstore.Store
+}
+
+// Command returns "vgo autocomplete".
+func Command(from Sources) cli.Command {
 	return cli.Command{
 		Name:     name,
 		Synopsis: "manages autocomplete installation on host",
 		Primary:  true,
 		Run: func(ctx context.Context, inv *cli.Invocation) (int, error) {
-			return run(ctx, inv, commands)
+			return run(ctx, inv, from)
 		},
 	}
 }
 
-func run(ctx context.Context, inv *cli.Invocation, commands func() []cli.Command) (int, error) {
+func run(ctx context.Context, inv *cli.Invocation, from Sources) (int, error) {
 	at := slices.IndexFunc(inv.Args, func(a string) bool { return !strings.HasPrefix(a, "-") })
 	own := inv.Args
 	if at >= 0 {
@@ -85,14 +95,16 @@ func run(ctx context.Context, inv *cli.Invocation, commands func() []cli.Command
 	case "uninstall":
 		return uninstall(ctx, &rest)
 	case "script":
-		return script(&rest, commands)
+		return script(&rest)
+	case helperName:
+		return answer(ctx, &rest, from)
 	}
 	return 1, project.ErrInvalidUsage.With("help", usage)
 }
 
 // script prints the completion script of one shell to standard output, as it
 // is, for the shell to run.
-func script(inv *cli.Invocation, commands func() []cli.Command) (int, error) {
+func script(inv *cli.Invocation) (int, error) {
 	args, done, err := inv.Parse(pflag.NewFlagSet("script", pflag.ContinueOnError), scriptUsage)
 	if err != nil || done {
 		return exit(err), err
@@ -104,7 +116,7 @@ func script(inv *cli.Invocation, commands func() []cli.Command) (int, error) {
 	if !ok {
 		return 1, project.ErrInvalidUsage.With("help", fmt.Sprintf("Unknown shell %q.\n\n%s", args[0], scriptUsage))
 	}
-	if _, err := io.WriteString(inv.Stdout, s.script(newModel(commands()))); err != nil {
+	if _, err := io.WriteString(inv.Stdout, s.script); err != nil {
 		return 1, fmt.Errorf("write the completion script: %w", err)
 	}
 	return 0, nil

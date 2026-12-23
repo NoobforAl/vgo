@@ -5,10 +5,13 @@ A personal project: HashiCorp Vagrant reimplemented in Go. To use it, read the
 
 **Status: early.** vgo runs Linux boxes on VirtualBox, with private and public
 networks, shared folders, extra disks, cloud-init, snapshots and `shell` and
-`file` provisioners, and containers on Docker. Only Alpine has been tried on a
-real machine. NFS and SMB folders are not supported.
+`file` provisioners, and containers on Docker. Alpine, Debian and FreeBSD have been
+tried as real machines, other Linux systems in containers only.
 
-There is also a Hyper-V provider, but **it has never run against real Hyper-V**.
+There is also a Hyper-V provider, but **it has never run against real Hyper-V**, and
+a libvirt provider for Linux, which ran with emulated machines but **never with
+KVM**. NFS and SMB folders work in part; [docs/USER.md](docs/USER.md) says what has
+not been tested.
 
 Windows guests on VirtualBox over WinRM (`winrm`, `winrm-config`, `powershell`,
 `rdp`, PowerShell provisioning) are written and tested against fakes, but **have
@@ -44,6 +47,7 @@ make build            # dist/vgo (dist/vgo.exe on Windows)
 ./dist/vgo up
 ./dist/vgo ssh
 make help             # all developer commands
+make installer        # Windows: the .msi files, after make release-snapshot
 ```
 
 Some boxes turn the `/vagrant` folder off in their own settings (the `generic/*`
@@ -80,14 +84,14 @@ use a smaller size or cancel. Without a terminal it stops; pass
 
 `config.trigger.before` and `after` run commands on your computer or in the
 machine. Besides `shell` and `file`, the provisioners `docker`, `podman`,
-`ansible_local` and `ansible` work (`ansible` needs Ansible on your computer,
-which does not run on Windows). `vgo push` sends the project with `local-exec`,
+`ansible_local`, `ansible`, Chef, Puppet, Salt and CFEngine work (`ansible` needs
+Ansible on your computer, which does not run on Windows). `vgo push` sends the project with `local-exec`,
 FTP or SFTP, or Heroku. Triggers and pushes in the Vagrantfile of a box are
 ignored: they would run on your computer.
 
 ## Plugins
 
-You can write your own commands, provisioners and synced folder types in Go.
+You can write your own commands, provisioners, synced folder types and providers in Go.
 Ruby plugins of Vagrant do not work.
 
 ```sh

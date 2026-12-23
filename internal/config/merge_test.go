@@ -319,8 +319,8 @@ func TestProvisionerForms(t *testing.T) {
 		"{[a 2] true} [{A 1} {B }] true -ExecutionPolicy Bypass" {
 		t.Errorf("shell = %s", got)
 	}
-	if len(p[1].Unchecked) != 1 {
-		t.Errorf("chef settings = %v", p[1].Unchecked)
+	if got := spaced(p[1].Chef.RunList.V); got != "[recipe[r]]" {
+		t.Errorf("chef settings = %s", got)
 	}
 	if p[2].Shell.Args.V.List || !p[2].Before.V.Each {
 		t.Errorf("third = %+v %+v", p[2].Shell.Args.V, p[2].Before.V)

@@ -141,9 +141,53 @@ func TestConfiguredGuest(t *testing.T) {
 			t.Errorf("%s: hostname %t, mount %t, rsync %t, reboot %t", configured, hostname, mount, rsync, reboot)
 		}
 	}
-	for _, unknown := range []string{"windows", "freebsd", "openbsd", "darwin", "gentoo", "nixos", "opensuse", "Alpine", " "} {
+	for _, unknown := range []string{"windows", "void", "opensuse", "Alpine", " "} {
 		if _, err := Detect(t.Context(), machine(t), unknown); !errors.Is(err, ErrExplicitNotDetected) {
 			t.Errorf("%q: %v", unknown, err)
+		}
+	}
+	for _, name := range []string{"atomic", ":funtoo"} {
+		if _, err := Detect(t.Context(), machine(t), name); !errors.Is(err, ErrGuestEnded) {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}
+
+// What each guest can do: anything else is refused by who asks for it.
+func TestCapabilities(t *testing.T) {
+	const linux = "hostname network mount rsync reboot"
+	for name, want := range map[string]string{
+		"alt": linux, "flatcar": linux, "elementary": linux, "gentoo": linux, "kali": linux, "mint": linux,
+		"nixos": linux, "photon": linux, "pld": linux, "slackware": linux, "tinycore": linux, "trisquel": linux,
+		"bsd": "", "freebsd": "hostname network mount rsync", "dragonflybsd": "hostname network mount rsync",
+		"openbsd": "hostname network rsync", "netbsd": "hostname network rsync", "darwin": "hostname network rsync",
+		"solaris": "hostname network mount rsync", "solaris11": "hostname network mount rsync",
+		"omnios": "hostname network mount rsync", "smartos": "hostname network mount rsync",
+		"openwrt": "hostname rsync", "haiku": "hostname rsync", "esxi": "hostname network",
+	} {
+		g, err := Detect(t.Context(), nil, name)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var got []string
+		add := func(what string, ok bool) {
+			if ok {
+				got = append(got, what)
+			}
+		}
+		_, ok := g.(core.HostnameSetter)
+		add("hostname", ok)
+		_, ok = g.(core.NetworkConfigurer)
+		add("network", ok)
+		_, ok = g.(core.SharedFolderMounter)
+		add("mount", ok)
+		_, ok = g.(core.RsyncPreparer)
+		add("rsync", ok)
+		_, ok = g.(core.Rebooter)
+		add("reboot", ok)
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s can do %q, want %q", name, got, want)
 		}
 	}
 }
@@ -159,8 +203,8 @@ func TestDetect(t *testing.T) {
 		"made from one": {answer: rule{stdout: "file=alpine-release\nID=postmarketos\nID_LIKE=\"alpine\"\n"}, want: Alpine},
 		"debian":        {answer: rule{stdout: "file=debian_version\nPRETTY_NAME=\"Debian GNU/Linux 12\"\nID=debian\n"}, want: Debian},
 		"ubuntu":        {answer: rule{stdout: "file=debian_version\nID=ubuntu\nID_LIKE=debian\n"}, want: Ubuntu},
-		"mint":          {answer: rule{stdout: "ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n"}, want: Ubuntu},
-		"kali":          {answer: rule{stdout: "ID=kali\nID_LIKE=debian\n"}, want: Debian},
+		"mint":          {answer: rule{stdout: "ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n"}, want: Mint},
+		"kali":          {answer: rule{stdout: "ID=kali\nID_LIKE=debian\n"}, want: Kali},
 		"rhel":          {answer: rule{stdout: "file=redhat-release\nID=\"rhel\"\nID_LIKE=\"fedora\"\n"}, want: RedHat},
 		"centos":        {answer: rule{stdout: "ID=\"centos\"\nID_LIKE=\"rhel fedora\"\n"}, want: CentOS},
 		"rocky":         {answer: rule{stdout: "ID=\"rocky\"\nID_LIKE=\"rhel centos fedora\"\n"}, want: Rocky},
@@ -174,7 +218,31 @@ func TestDetect(t *testing.T) {
 		"old suse":      {answer: rule{stdout: "file=SuSE-release\n"}, want: SUSE},
 		"arch":          {answer: rule{stdout: "file=arch-release\nID=arch\n"}, want: Arch},
 		"manjaro":       {answer: rule{stdout: "file=arch-release\nID=manjaro\nID_LIKE=arch\n"}, want: Arch},
-		"gentoo":        {answer: rule{stdout: "ID=gentoo\n"}, want: Linux},
+		"gentoo":        {answer: rule{stdout: "file=gentoo-release\nID=gentoo\n"}, want: Gentoo},
+		"funtoo":        {answer: rule{stdout: "file=gentoo-release\nID=\"funtoo\"\nID_LIKE=\"gentoo\"\n"}, want: Linux},
+		"debian's mint": {answer: rule{stdout: "file=debian_version\nID=linuxmint\nID_LIKE=debian\n"}, want: Debian},
+		"void":          {answer: rule{stdout: "ID=\"void\"\n"}, want: Linux},
+		"alt":           {answer: rule{stdout: "file=altlinux-release\nfile=redhat-release\nID=altlinux\n"}, want: Alt},
+		"old alt":       {answer: rule{stdout: "file=altlinux-release\nfile=redhat-release\n"}, want: Alt},
+		"flatcar":       {answer: rule{stdout: "ID=flatcar\nID_LIKE=coreos\n"}, want: CoreOS},
+		"nixos":         {answer: rule{stdout: "file=nixos-version\nID=nixos\n"}, want: NixOS},
+		"openwrt":       {answer: rule{stdout: "file=openwrt_release\nID=\"openwrt\"\nID_LIKE=\"lede openwrt\"\n"}, want: OpenWrt},
+		"slackware":     {answer: rule{stdout: "file=slackware-version\n"}, want: Slackware},
+		"tinycore":      {answer: rule{stdout: "NAME=TinyCore\nID=tinycore\n"}, want: TinyCore},
+		"freebsd":       {answer: rule{stdout: "system=FreeBSD\nkernel=14.0-RELEASE\n"}, want: FreeBSD},
+		"dragonfly":     {answer: rule{stdout: "system=DragonFly\nkernel=6.4-RELEASE\n"}, want: DragonFly},
+		"openbsd":       {answer: rule{stdout: "system=OpenBSD\nkernel=7.4\n"}, want: OpenBSD},
+		"netbsd":        {answer: rule{stdout: "system=NetBSD\nkernel=9.3\n"}, want: NetBSD},
+		"another bsd":   {answer: rule{stdout: "system=MidnightBSD\nkernel=3.1\n"}, want: BSD},
+		"macos":         {answer: rule{stdout: "system=Darwin\nkernel=23.0.0\n"}, want: Darwin},
+		"haiku":         {answer: rule{stdout: "system=Haiku\nkernel=1\n"}, want: Haiku},
+		"esxi":          {answer: rule{stdout: "system=VMkernel\nkernel=7.0.3\n"}, want: ESXi},
+		"solaris 10":    {answer: rule{stdout: "system=SunOS\nkernel=5.10\nrelease=   Oracle Solaris 10 1/13\n"}, want: Solaris},
+		"solaris 11":    {answer: rule{stdout: "system=SunOS\nkernel=5.11\nrelease=   Oracle Solaris 11.4 X86\n"}, want: Solaris11},
+		"openindiana":   {answer: rule{stdout: "system=SunOS\nkernel=5.11\nrelease=  OpenIndiana Hipster 2025.10\n"}, want: Solaris11},
+		"omnios":        {answer: rule{stdout: "system=SunOS\nkernel=5.11\nrelease=  OmniOS v11 r151046\n"}, want: OmniOS},
+		"smartos":       {answer: rule{stdout: "system=SunOS\nkernel=5.11\nrelease=   SmartOS x86_64\n"}, want: SmartOS},
+		"minix":         {answer: rule{stdout: "system=Minix\nkernel=3.4.0\n"}, wantErr: ErrNotDetected},
 		"nothing":       {want: Linux},
 		"not linux":     {answer: rule{status: 1}, wantErr: ErrNotDetected},
 		"no connection": {answer: rule{err: lost}, wantErr: lost},
@@ -194,7 +262,7 @@ func TestDetect(t *testing.T) {
 }
 
 func TestHalt(t *testing.T) {
-	const systemdTest = "sudo: ps -o comm= 1 | grep -q systemd"
+	const systemdTest = "test -d /run/systemd/system"
 	for name, test := range map[string]struct {
 		guest   string
 		rules   []rule
@@ -204,7 +272,7 @@ func TestHalt(t *testing.T) {
 		"alpine":  {guest: Alpine, asked: []string{"sudo: poweroff"}},
 		"systemd": {guest: Linux, asked: []string{systemdTest, "sudo: systemctl poweroff"}},
 		"fedora":  {guest: Fedora, asked: []string{systemdTest, "sudo: systemctl poweroff"}},
-		"other init": {guest: Debian, rules: []rule{{when: "ps -o", status: 1}},
+		"other init": {guest: Debian, rules: []rule{{when: "/run/systemd", status: 1}},
 			asked: []string{systemdTest, "sudo: shutdown -h now"}},
 		"the connection drops": {guest: Alpine, rules: []rule{{when: "poweroff", err: ssh.ErrDisconnected}},
 			asked: []string{"sudo: poweroff"}},

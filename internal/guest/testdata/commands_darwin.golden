@@ -1,0 +1,8 @@
+sudo: networksetup -detectnewhardware >/dev/null 2>&1; networksetup -listallhardwareports
+sudo: networksetup -listnetworkserviceorder
+sudo: (
+set -e
+networksetup -setdhcp 'It'\''s second'
+networksetup -setmanual 'Ethernet 3' 192.168.56.10 255.255.255.0
+networksetup -setv6manual 'Ethernet 4' fde4:8dba:82e1::10 64
+)

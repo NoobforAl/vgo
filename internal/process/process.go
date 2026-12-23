@@ -29,6 +29,9 @@ type Command struct {
 	// so that vgo can let it finish. Cancelling the context still ends it. Do
 	// not set it for a program that reads from the terminal.
 	Shield bool
+	// NoTerminal is Shield for a program that must not ask anything either: it
+	// runs without the terminal vgo has, so its questions fail at once.
+	NoTerminal bool
 	// WaitDelay bounds how long Run waits for the output after the program has
 	// ended or was killed, while something it started still holds it open. Zero
 	// waits as long as it takes.
@@ -78,7 +81,10 @@ func (Exec) Run(ctx context.Context, c Command) (Result, error) {
 		cmd.Env = append(os.Environ(), c.Env...)
 	}
 	cmd.Stdin = c.Stdin
-	if c.Shield {
+	switch {
+	case c.NoTerminal:
+		cmd.SysProcAttr = platform.WithoutTerminal()
+	case c.Shield:
 		cmd.SysProcAttr = platform.Shielded()
 	}
 

@@ -25,15 +25,20 @@ type App struct {
 
 // NewApp returns the built-in commands. Each command in extra replaces the
 // built-in of the same name, or is added. A replacement without aliases keeps
-// the built-in ones.
+// the built-in ones, and so does one without a Completion.
 func NewApp(extra ...Command) *App {
 	a := &App{commands: make(map[string]Command)}
+	described := completions()
 	for _, c := range a.builtins() {
+		c.Completion = described[c.Name]
 		a.commands[c.Name] = c
 	}
 	for _, c := range extra {
 		if c.Aliases == nil {
 			c.Aliases = a.commands[c.Name].Aliases
+		}
+		if c.Completion == nil {
+			c.Completion = a.commands[c.Name].Completion
 		}
 		a.commands[c.Name] = c
 	}

@@ -413,6 +413,12 @@ type fakeFolders struct {
 	checkErr error
 	shares   []core.Share // what Prepare asks the provider to share
 	enabled  []core.FolderTarget
+	cleanErr error
+}
+
+func (f *fakeFolders) Cleanup(context.Context, core.MachineContext) error {
+	f.h.vbox.note("folders cleanup")
+	return f.cleanErr
 }
 
 func (f *fakeFolders) Check(core.MachineContext) error {

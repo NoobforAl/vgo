@@ -32,7 +32,7 @@ func repository(t *testing.T) string {
 	return dir
 }
 
-var kinds = []pluginstore.Kind{pluginstore.Command, pluginstore.Provisioner, pluginstore.SyncedFolder}
+var kinds = []pluginstore.Kind{pluginstore.Command, pluginstore.Provisioner, pluginstore.SyncedFolder, pluginstore.Provider}
 
 // goTool runs go in dir and fails the test if it fails.
 func goTool(t *testing.T, dir string, args ...string) {
@@ -135,6 +135,19 @@ func TestCreatedProjectsWork(t *testing.T) {
 	}
 }
 
+// settings is an sdk.ProviderMachine that has only settings.
+type settings sdk.Values
+
+func (settings) Name() string                          { return "web" }
+func (settings) ID() string                            { return "" }
+func (settings) ProjectDir() string                    { return "" }
+func (settings) DataDir() string                       { return "" }
+func (s settings) Settings() sdk.Values                { return sdk.Values(s) }
+func (settings) Box() *sdk.Box                         { return nil }
+func (settings) Ports() []sdk.ForwardedPort            { return nil }
+func (settings) Output(string)                         {}
+func (settings) Created(context.Context, string) error { return errors.New("not expected") }
+
 func use(t *testing.T, store *pluginstore.Store, p pluginstore.Plugin, kind pluginstore.Kind) {
 	t.Helper()
 	m := &machine{}
@@ -188,6 +201,25 @@ func use(t *testing.T, store *pluginstore.Store, p pluginstore.Plugin, kind plug
 			"run chmod 755 '/tmp/staging' && sudo mkdir -p -- '/g' && sudo cp -R -p -- '/tmp/staging/.' '/g'",
 			"run sudo rm -rf -- '/tmp/staging'",
 		}
+	case pluginstore.Provider:
+		// Without Docker, which not every computer with these tests has. The
+		// integration tests run the machines of this provider.
+		provider, stop, err := store.StartProvider(t.Context(), p.Name, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := provider.Check(t.Context(), settings{"image": "x"}); err != nil {
+			t.Error(err)
+		}
+		if err := provider.Check(t.Context(), settings{"imgae": "x"}); err == nil || !strings.Contains(err.Error(), "imgae") {
+			t.Errorf("an unknown setting: %v", err)
+		}
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.Providers(); len(got) != 1 || got[0].Type != p.Name || len(got[0].BoxFormats) != 0 {
+			t.Errorf("providers %+v", got)
+		}
 	}
 	if !slices.Equal(m.did, want) {
 		t.Errorf("did %q, want %q", m.did, want)
@@ -217,11 +249,17 @@ func readmeExample(t *testing.T, dir, name string, kind pluginstore.Kind) {
 	}
 	host := testPlatform(t.TempDir())
 	host.Getwd = func() (string, error) { return project, nil }
-	loaded, err := load.Load(host, config.PluginTypes{Provisioners: []string{name}, SyncedFolders: []string{name}})
+	loaded, err := load.Load(host, config.PluginTypes{
+		Provisioners: []string{name}, SyncedFolders: []string{name}, Providers: []config.PluginProvider{{Name: name}},
+	})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, vagrantfile)
 	}
-	resolved, err := loaded.Resolve("virtualbox")
+	active := "virtualbox"
+	if kind == pluginstore.Provider {
+		active = name
+	}
+	resolved, err := loaded.Resolve(active)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,6 +283,10 @@ func readmeExample(t *testing.T, dir, name string, kind pluginstore.Kind) {
 		}
 		if got["owner"] != "vagrant" {
 			t.Errorf("the folder is given %v", got)
+		}
+	case pluginstore.Provider:
+		if vm.ProviderSettings["image"] != "my-image-with-sshd" {
+			t.Errorf("the provider is given %v", vm.ProviderSettings)
 		}
 	}
 }
@@ -304,7 +346,9 @@ func TestRefusals(t *testing.T) {
 		{scaffold.Options{Dir: fresh, Name: "plugins", Kind: pluginstore.Command}, scaffold.ErrBuiltin},
 		{scaffold.Options{Dir: fresh, Name: "shell", Kind: pluginstore.Provisioner}, scaffold.ErrBuiltin},
 		{scaffold.Options{Dir: fresh, Name: "nfs", Kind: pluginstore.SyncedFolder}, scaffold.ErrBuiltin},
-		{scaffold.Options{Dir: fresh, Name: "x", Kind: "provider"}, scaffold.ErrKind},
+		{scaffold.Options{Dir: fresh, Name: "docker", Kind: pluginstore.Provider}, scaffold.ErrBuiltin},
+		{scaffold.Options{Dir: fresh, Name: "parallels", Kind: pluginstore.Provider}, scaffold.ErrBuiltin},
+		{scaffold.Options{Dir: fresh, Name: "x", Kind: "guest"}, scaffold.ErrKind},
 		{scaffold.Options{Dir: fresh, Name: "x", Kind: pluginstore.Command, SDK: fresh}, scaffold.ErrSDK},
 		{scaffold.Options{Dir: fresh, Name: "x", Kind: pluginstore.Command, SDK: otherModule}, scaffold.ErrSDK},
 	} {

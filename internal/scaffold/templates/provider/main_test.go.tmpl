@@ -1,0 +1,101 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// The tests need no vgo and no Docker: sdk.ProviderMachine is an interface, so a
+// test brings its own. A method that the fake does not write panics.
+type fakeMachine struct {
+	sdk.ProviderMachine
+	settings sdk.Values
+	id       string
+}
+
+func (m *fakeMachine) ID() string           { return m.id }
+func (m *fakeMachine) Settings() sdk.Values { return m.settings }
+func (m *fakeMachine) Output(string)        {}
+
+func (m *fakeMachine) Created(_ context.Context, id string) error {
+	m.id = id
+	return nil
+}
+
+// answers is a docker program that gives one answer and records its calls.
+type answers struct {
+	text string
+	err  error
+	did  []string
+}
+
+func (a *answers) docker(_ context.Context, args ...string) (string, error) {
+	a.did = append(a.did, strings.Join(args, " "))
+	return a.text, a.err
+}
+
+func TestCreate(t *testing.T) {
+	a := &answers{}
+	m := &fakeMachine{settings: sdk.Values{"image": "alpine-sshd"}}
+	if err := (provider{docker: a.docker}).Create(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	want := "create --name " + m.id + " --publish 127.0.0.1::22 alpine-sshd"
+	if m.id == "" || len(a.did) != 1 || a.did[0] != want {
+		t.Errorf("did %q, want %q", a.did, want)
+	}
+}
+
+// vgo must hear of a machine even if docker fails to make it.
+func TestCreateFails(t *testing.T) {
+	a := &answers{err: errors.New("no such image")}
+	m := &fakeMachine{settings: sdk.Values{"image": "missing"}}
+	if err := (provider{docker: a.docker}).Create(context.Background(), m); err == nil || m.id == "" {
+		t.Errorf("error %v, ID %q", err, m.id)
+	}
+}
+
+func TestBadSettings(t *testing.T) {
+	for _, bad := range []sdk.Values{
+		{},                             // no image
+		{"image": 5},                   // not a name
+		{"image": "--privileged"},      // an option of docker
+		{"image": "x", "memory": 1024}, // not a setting of this provider
+	} {
+		if err := (provider{}).Check(context.Background(), &fakeMachine{settings: bad}); err == nil {
+			t.Errorf("%v was accepted", bad)
+		}
+	}
+}
+
+func TestState(t *testing.T) {
+	gone := errors.New("docker container: exit status 1: Error response: No such container: x")
+	for _, tt := range []struct {
+		answer answers
+		want   sdk.MachineState
+		fails  bool
+	}{
+		{answer: answers{text: "running"}, want: sdk.Running},
+		{answer: answers{text: "created"}, want: sdk.Stopped},
+		{answer: answers{text: "exited"}, want: sdk.Stopped},
+		{answer: answers{err: gone}, want: sdk.NotCreated},
+		{answer: answers{err: errors.New("cannot connect to Docker")}, fails: true},
+	} {
+		got, err := (provider{docker: tt.answer.docker}).State(context.Background(), &fakeMachine{id: "x"})
+		if got != tt.want || (err != nil) != tt.fails {
+			t.Errorf("%+v: %q, %v", tt.answer, got, err)
+		}
+	}
+}
+
+func TestSSHInfo(t *testing.T) {
+	a := &answers{text: "127.0.0.1:49153"}
+	got, err := (provider{docker: a.docker}).SSHInfo(context.Background(), &fakeMachine{id: "x"})
+	if err != nil || got.Host != "127.0.0.1" || got.Port != 49153 {
+		t.Errorf("%+v, %v", got, err)
+	}
+}

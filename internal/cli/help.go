@@ -79,6 +79,9 @@ func (a *App) help(u ui.UI) {
 
 // runHelp is "vgo help [command]", which is "vgo command -h".
 func (a *App) runHelp(ctx context.Context, inv *Invocation) (int, error) {
+	if inv.describe != nil { // it has no options, and "-h" is that of vgo itself
+		return 0, nil
+	}
 	if len(inv.Args) == 0 {
 		a.help(inv.UI)
 		return 1, nil

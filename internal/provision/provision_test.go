@@ -365,10 +365,11 @@ func TestCheck(t *testing.T) {
 		want error
 	}{
 		{line: `config.vm.provision "shell", inline: "true"`},
-		{line: `config.vm.provision "chef_solo"`, want: ErrUnsupported},
-		{line: `config.vm.provision "chef_solo"`, req: core.ProvisionRequest{Mode: core.ProvisionDisabled}},
-		{line: `config.vm.provision "chef_solo"`, req: core.ProvisionRequest{Only: []string{"shell"}}},
-		{line: `config.vm.provision "chef_solo", run: "never"`},
+		{line: `config.vm.provision "chef_solo"`},
+		{line: `config.vm.communicator = "winrm"; config.vm.provision "chef_solo"`, want: ErrUnsupported},
+		{line: `config.vm.communicator = "winrm"; config.vm.provision "salt"`, req: core.ProvisionRequest{Mode: core.ProvisionDisabled}},
+		{line: `config.vm.communicator = "winrm"; config.vm.provision "salt"`, req: core.ProvisionRequest{Only: []string{"shell"}}},
+		{line: `config.vm.communicator = "winrm"; config.vm.provision "salt", run: "never"`},
 		{line: `config.vm.provision "shell", inline: "true", env: {"A;rm -rf /" => "x"}`, want: ErrInvalid},
 		{line: `config.vm.provision "shell", inline: "true", upload_path: "~/x"`, want: ErrInvalid},
 		{line: `config.vm.provision "shell", inline: "true", upload_path: "/tmp/"`, want: ErrInvalid},

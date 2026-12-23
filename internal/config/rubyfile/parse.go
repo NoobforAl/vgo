@@ -7,6 +7,7 @@
 package rubyfile
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -29,6 +30,7 @@ var blockCalls = []string{
 
 type parser struct {
 	path    string
+	plugins []string // the providers of plugins
 	toks    []token
 	i       int
 	file    *source.File
@@ -48,11 +50,14 @@ type scope struct {
 	depth  int      // zero at the top of the file
 	// nodes collects what is set on each parameter.
 	nodes [2][]source.Node
+	// lenient passes over statements outside the subset and keeps them in unread.
+	lenient bool
+	unread  source.Diagnostics
 }
 
 // Parse reads a Vagrantfile written in the Ruby subset. The error, if any, is
 // source.Diagnostics. path is used in positions and recorded in the result.
-func Parse(path string, src []byte) (*source.File, error) {
+func Parse(path string, src []byte, plugins ...string) (*source.File, error) {
 	start := source.Pos{File: path, Line: 1, Column: 1}
 	if len(src) > maxSize {
 		return nil, source.Errorf(start, "the file is %d bytes; at most %d are accepted", len(src), maxSize)
@@ -68,6 +73,7 @@ func Parse(path string, src []byte) (*source.File, error) {
 	}
 	p := &parser{
 		path:       path,
+		plugins:    plugins,
 		toks:       toks,
 		file:       &source.File{Path: path},
 		globals:    map[string]*global{},
@@ -149,14 +155,25 @@ func (p *parser) statements(sc *scope, term string) error {
 			p.next()
 			return nil
 		}
-		if err := p.statement(sc); err != nil {
-			return err
-		}
+		start, before := p.i, sc.nodes
+		err := p.statement(sc)
 		after := p.peek()
 		ends := after.kind == tNewline || after.kind == tEOF ||
 			term == "end" && after.word("end") || term == "}" && after.is("}")
-		if !ends {
-			return p.rejectTrailing(after)
+		if err == nil && !ends {
+			err = p.rejectTrailing(after)
+		}
+		if err == nil {
+			continue
+		}
+		diags, ok := errors.AsType[source.Diagnostics](err)
+		if !sc.lenient || !ok {
+			return err
+		}
+		p.i, sc.nodes = start, before
+		sc.unread = append(sc.unread, diags...)
+		if err := p.skipStatement(term); err != nil {
+			return err
 		}
 	}
 }
@@ -275,16 +292,22 @@ func (p *parser) callBlock(sc *scope, joined string, call source.Call) (*source.
 		if len(call.Args) == 0 || call.Args[0].Kind != source.String && call.Args[0].Kind != source.Symbol {
 			return nil, p.errorf(open, "a provider block needs the provider name as a string or symbol")
 		}
-		if name := call.Args[0].Str; !slices.Contains(source.KnownProviders, name) {
+		if name := call.Args[0].Str; !slices.Contains(source.KnownProviders, name) && !slices.Contains(p.plugins, name) {
 			// The decoder warns about the provider.
 			block.Skipped = true
 			return block, p.skipBlock()
 		}
 	}
-	inner, err := p.block(sc, maxParams)
+	// The blocks of the other providers have always been read in full. Those of
+	// libvirt were written for another plugin, often in the Vagrantfile of a box
+	// for several providers, so what cannot be read counts only when libvirt is
+	// used.
+	lenient := joined == "vm.provider" && call.Args[0].Str == "libvirt"
+	inner, err := p.block(sc, maxParams, lenient)
 	if err != nil {
 		return nil, err
 	}
+	block.Unread = inner.unread
 	block.Body = inner.nodes[0]
 	if len(inner.params) == 2 {
 		block.Override, block.HasOverride = inner.nodes[1], true
@@ -293,13 +316,13 @@ func (p *parser) callBlock(sc *scope, joined string, call source.Call) (*source.
 }
 
 // block reads "do |a, b| ... end" or "{ |a, b| ... }".
-func (p *parser) block(sc *scope, maxParams int) (*scope, error) {
+func (p *parser) block(sc *scope, maxParams int, lenient bool) (*scope, error) {
 	open := p.next()
 	term := "end"
 	if open.is("{") {
 		term = "}"
 	}
-	inner := &scope{depth: sc.depth + 1, outer: slices.Concat(sc.outer, sc.params)}
+	inner := &scope{lenient: lenient, depth: sc.depth + 1, outer: slices.Concat(sc.outer, sc.params)}
 	if inner.depth > maxBlockDepth {
 		return nil, p.errorf(open, "blocks are nested more than %d deep", maxBlockDepth)
 	}
@@ -398,7 +421,7 @@ func (p *parser) configure(sc *scope, start token) error {
 	if open := p.peek(); !open.word("do") && !open.is("{") {
 		return p.errorf(open, "expected a block: do |config| ... end")
 	}
-	inner, err := p.block(sc, 1)
+	inner, err := p.block(sc, 1, false)
 	if err != nil {
 		return err
 	}

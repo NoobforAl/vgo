@@ -3,6 +3,8 @@
 // meaning. It records what a file says, in order, with positions.
 package source
 
+import "slices"
+
 // Pos is a place in a file. Line and Column start at 1; zero means unknown.
 type Pos struct {
 	File   string
@@ -86,7 +88,10 @@ type Block struct {
 	// Skipped means the body was not read, which is only allowed for providers
 	// vgo does not know.
 	Skipped bool
-	Pos     Pos
+	// Unread says which statements of a libvirt block could not be read. They
+	// count only when that provider is used.
+	Unread Diagnostics
+	Pos    Pos
 }
 
 // Position returns where the setting is.
@@ -120,4 +125,15 @@ type File struct {
 
 // KnownProviders are the providers whose blocks are read. Blocks for any other
 // provider are accepted and skipped, as Vagrant does.
-var KnownProviders = []string{"virtualbox", "hyperv", "docker"}
+var KnownProviders = []string{"virtualbox", "hyperv", "docker", "libvirt"}
+
+// plannedProviders are the other providers with a name known from Vagrant. vgo
+// may have them later, so a plugin cannot take these names.
+var plannedProviders = []string{
+	"vmware_desktop", "vmware_fusion", "vmware_workstation", "parallels",
+}
+
+// BuiltinProvider reports whether the name is one that no plugin may have.
+func BuiltinProvider(name string) bool {
+	return slices.Contains(KnownProviders, name) || slices.Contains(plannedProviders, name)
+}

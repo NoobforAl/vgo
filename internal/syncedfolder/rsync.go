@@ -65,7 +65,9 @@ func rsyncFolder(f folder) RsyncFolder {
 
 // Configured returns the rsync folders the configuration names now.
 func Configured(o Options, m core.MachineContext) ([]RsyncFolder, error) {
-	folders, err := (&manager{Options: o, builtInOnly: true}).ready(m, false)
+	only := newManager(o)
+	only.builtInOnly = true
+	folders, err := only.ready(m, false)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +272,7 @@ func (r *Rsync) ownershipByRsync(ctx context.Context, t core.FolderTarget, f Rsy
 		return false, nil
 	}
 	var out bytes.Buffer
-	line := remoteRsync(f) + " --version"
+	line := remoteRsync(t, f) + " --version"
 	status, err := t.Communicator.Execute(ctx, core.GuestCommand{Line: line, Stdout: &out})
 	if err != nil {
 		return false, err //nolint:wrapcheck // the communicator says what failed
@@ -280,9 +282,12 @@ func (r *Rsync) ownershipByRsync(ctx context.Context, t core.FolderTarget, f Rsy
 }
 
 // remoteRsync is the command line of rsync in the guest.
-func remoteRsync(f RsyncFolder) string {
+func remoteRsync(t core.FolderTarget, f RsyncFolder) string {
 	if f.RsyncPath != "" {
 		return f.RsyncPath
+	}
+	if remote, ok := t.Guest.(core.RsyncRemote); ok {
+		return remote.RsyncCommand()
 	}
 	return "sudo rsync"
 }
@@ -329,7 +334,7 @@ func (r *Rsync) arguments(t core.FolderTarget, f RsyncFolder, source string, exc
 			args = append(args, "--no-group")
 		}
 	}
-	args = append(args, "--rsync-path", remoteRsync(f))
+	args = append(args, "--rsync-path", remoteRsync(t, f))
 	guest := f.GuestPath
 	// Vagrant quotes the path for the shell of the guest, which rsync 3.2.4
 	// and later then quote again. Asking rsync to keep the path away from the
@@ -473,6 +478,12 @@ func (r *Rsync) environment() []string {
 // chown gives the copied files to the owner of the folder, leaving out what was
 // not copied.
 func chown(ctx context.Context, t core.FolderTarget, f RsyncFolder, source string) error {
+	c := t.Communicator
+	if remote, ok := t.Guest.(core.RsyncRemote); ok {
+		if c = remote.RsyncOwner(c); c == nil {
+			return nil
+		}
+	}
 	owner, group := owners(t, f)
 	words := []string{"find", quote(f.GuestPath)}
 	for _, e := range f.Exclude {
@@ -481,7 +492,7 @@ func chown(ctx context.Context, t core.FolderTarget, f RsyncFolder, source strin
 	words = append(words, "'!'", "-type", "l", "-a", "'('", "!", "-user", quote(owner), "-o",
 		"!", "-group", quote(group), "')'", "-exec", "chown", quote(owner+":"+group), "'{}'", "+")
 	var said bytes.Buffer
-	status, err := t.Communicator.Execute(ctx, core.GuestCommand{Line: strings.Join(words, " "), Sudo: true, Stderr: &said})
+	status, err := c.Execute(ctx, core.GuestCommand{Line: strings.Join(words, " "), Sudo: true, Stderr: &said})
 	failed := ErrRsyncPost.With("hostpath", source).With("guestpath", f.GuestPath)
 	if err != nil {
 		return failed.With("message", "the command could not be run").Wrap(err)

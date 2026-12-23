@@ -37,11 +37,11 @@ var (
 		"%{name} cannot be the name of a plugin: use up to 64 lower-case letters,\n"+
 			"digits, \"-\" and \"_\", starting with a letter or digit.")
 	ErrBuiltin = apperr.New("plugin_create_builtin",
-		"vgo already has the %{kind} '%{name}', which a plugin cannot replace.\n"+
+		"The %{kind} '%{name}' is one of vgo itself, which a plugin cannot replace.\n"+
 			"Choose another name.")
 	ErrKind = apperr.New("plugin_create_type",
 		"'%{kind}' is not a type of plugin. The types are: command, provisioner,\n"+
-			"synced-folder.")
+			"synced-folder, provider.")
 	ErrNotEmpty = apperr.New("plugin_create_not_empty",
 		"%{path} is not an empty directory, and nothing was written.")
 	ErrSDK = apperr.New("plugin_create_sdk",
@@ -65,7 +65,7 @@ type Options struct {
 // Check refuses options that no project can be written for. Create calls it.
 func Check(o Options) error {
 	switch o.Kind {
-	case pluginstore.Command, pluginstore.Provisioner, pluginstore.SyncedFolder:
+	case pluginstore.Command, pluginstore.Provisioner, pluginstore.SyncedFolder, pluginstore.Provider:
 	default:
 		return ErrKind.With("kind", o.Kind)
 	}

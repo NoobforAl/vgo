@@ -81,6 +81,8 @@ type Config struct {
 	SSH     SSH
 	WinRM   WinRM
 	RDP     RDP
+	NFS     NFS
+	SMB     SMB
 	Vagrant VagrantSettings
 	Trigger Triggers
 }
@@ -244,7 +246,7 @@ func (d *decoder) layered(base []*fragment, opts Options, boxes map[boxKey][]*fr
 		vm := &current.cfg.VM
 		box, ver := vm.Box.V, vm.BoxVersion.V
 		layers := base
-		if box != "" && opts.BoxLayer != nil {
+		if box != "" && opts.BoxLayer != nil && !opts.PluginTypes.boxless(opts.Provider) {
 			found := d.boxLayer(boxKey{box, versionList(ver), vm.BoxArchitecture.Or("auto")}, opts, boxes, vm.Box.Pos)
 			if len(found) > 0 && !vm.IgnoreBoxVagrantfile.V {
 				layers = append(slices.Clone(found), base...)

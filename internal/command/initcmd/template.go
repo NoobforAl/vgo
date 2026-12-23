@@ -36,6 +36,10 @@ const minimalTemplate = `vm {
     memory = {{.Memory}}
     cpus   = {{.CPUs}}
   }
+  provider "libvirt" {
+    memory = {{.Memory}}
+    cpus   = {{.CPUs}}
+  }
 }
 `
 
@@ -80,6 +84,10 @@ vm {
     cpus   = {{.CPUs}}
   }
   provider "hyperv" {
+    memory = {{.Memory}}
+    cpus   = {{.CPUs}}
+  }
+  provider "libvirt" {
     memory = {{.Memory}}
     cpus   = {{.CPUs}}
   }

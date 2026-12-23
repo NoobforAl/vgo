@@ -40,25 +40,29 @@ func remoteQuote(p string) string {
 	}
 }
 
-// raw runs a command line as the SSH user's own shell reads it, with no login
-// shell around it, so that the streams carry only data.
+// raw runs a line of a POSIX shell with no login shell around it, so that the
+// streams carry only data. The SSH user's own shell, which starts it, may be
+// another one, such as the csh of a BSD, so all it sees is one quoted word.
 func (c *Communicator) raw(ctx context.Context, line string, input io.Reader, stdout io.Writer) (status int, stderr string, err error) {
 	conn, err := c.client(ctx)
 	if err != nil {
 		return 0, "", err
 	}
+	answered := untilAnswered(ctx, conn)
+	defer func() { err = answered(err) }()
 	s, err := conn.openSession()
 	if err != nil {
 		return 0, "", err
 	}
 	defer func() { _ = s.channel.Close() }()
-	ok, err := s.request("exec", execRequest{Command: line})
+	ok, err := s.request("exec", execRequest{Command: "sh -c " + shellQuote(line)})
 	if err != nil {
 		return 0, "", err
 	}
 	if !ok {
 		return 0, "", ErrChannel.With("what", "to run a command")
 	}
+	_ = answered(nil) // wait watches ctx itself
 	said := &tail{limit: 4096}
 	ended, err := c.wait(ctx, conn, s, input, orDiscard(stdout), said)
 	return ended.status, strings.TrimSpace(said.String()), err

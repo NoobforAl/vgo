@@ -1,5 +1,6 @@
 // Package syncedfolder shares directories of the host with a machine, with
-// VirtualBox shared folders, with rsync or with the types plugins provide.
+// VirtualBox shared folders, with NFS, SMB or rsync, or with the types plugins
+// provide.
 //
 // Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
 // SPDX-License-Identifier: MIT
@@ -16,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/NoobforAl/vgo/internal/config"
@@ -23,12 +25,16 @@ import (
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/pluginhost"
 	"github.com/NoobforAl/vgo/internal/process"
+	"github.com/NoobforAl/vgo/internal/secrets"
+	"github.com/NoobforAl/vgo/internal/state"
 )
 
 // The types of synced folders vgo has.
 const (
 	TypeVirtualBox = "virtualbox"
 	TypeRsync      = "rsync"
+	TypeNFS        = "nfs"
+	TypeSMB        = "smb"
 )
 
 // virtualboxProvider is the only provider with folders of its own type.
@@ -41,6 +47,10 @@ type Options struct {
 	// Plugins has the synced folder types of the installed plugins. Nil means
 	// none. Such a type is used only when a folder names it.
 	Plugins pluginhost.Folders
+	// Home is needed for the types "nfs" and "smb".
+	Home *state.Home
+	// Scrubber learns the password the user types for "smb".
+	Scrubber *secrets.Scrubber
 }
 
 type manager struct {
@@ -49,14 +59,25 @@ type manager struct {
 	// builtInOnly passes over the folders of plugin types, for those who only
 	// look for the folders of one type of vgo's own.
 	builtInOnly bool
+
+	nfs       *nfsHost
+	addresses func() ([]string, error) // of this computer
+
+	mu     sync.Mutex
+	logins map[string]*credentials // by the data directory of the machine
 }
 
-var _ core.Folders = (*manager)(nil)
+var (
+	_ core.Folders       = (*manager)(nil)
+	_ core.FolderCleaner = (*manager)(nil)
+)
 
 // New returns the synced folders of the types "virtualbox", which is the default
-// with that provider, "rsync" and those of o.Plugins.
-func New(o Options) core.Folders {
-	return &manager{Options: o, rsync: NewRsync(o)}
+// with that provider, "rsync", "nfs", "smb" and those of o.Plugins.
+func New(o Options) core.Folders { return newManager(o) }
+
+func newManager(o Options) *manager {
+	return &manager{Options: o, rsync: NewRsync(o), nfs: &nfsHost{o: o}, addresses: hostAddresses}
 }
 
 // folder is one synced folder with its type chosen.
@@ -92,6 +113,9 @@ func (s *manager) resolve(m core.MachineContext) ([]folder, error) {
 		if f.host, err = s.hostPath(m.ProjectDir(), &f.set); err != nil {
 			return nil, err
 		}
+		if err := checkFromBox(m.ProjectDir(), f); err != nil {
+			return nil, err
+		}
 		if err := checkSettings(f, m.Config().UsesWinRM()); err != nil {
 			return nil, err
 		}
@@ -102,19 +126,19 @@ func (s *manager) resolve(m core.MachineContext) ([]folder, error) {
 
 // kind is the type of a folder: the one it names, or the first of the allowed
 // ones that can be used.
-func (o Options) kind(m core.MachineContext, f *config.SyncedFolder) (string, error) {
+func (s *manager) kind(m core.MachineContext, f *config.SyncedFolder) (string, error) {
 	vm := &m.Config().VM
 	vboxsf := m.ProviderName() == virtualboxProvider &&
 		(vm.VirtualBox == nil || vm.VirtualBox.FunctionalVboxsf.Or(true))
-	_, rsyncErr := o.Runner.LookPath("rsync")
+	_, rsyncErr := s.Runner.LookPath("rsync")
 
 	unsupported := func(kind string) error {
 		return ErrUnsupported.With("folder", label(f)).With("what", fmt.Sprintf("the type %q", kind)).
-			With("reason", "vgo has the types \"virtualbox\" and \"rsync\".")
+			With("reason", "vgo has the types \"virtualbox\", \"nfs\", \"smb\" and \"rsync\".")
 	}
 	if kind := f.Type.V; kind != "" {
 		if f.Plugin {
-			if !slices.Contains(o.pluginTypes(), kind) {
+			if !slices.Contains(s.pluginTypes(), kind) {
 				return "", ErrUnsupported.With("folder", label(f)).With("what", fmt.Sprintf("the type %q", kind)).
 					With("reason", "No installed plugin provides it.")
 			}
@@ -127,6 +151,10 @@ func (o Options) kind(m core.MachineContext, f *config.SyncedFolder) (string, er
 		case kind == TypeRsync && rsyncErr == nil:
 		case kind == TypeRsync:
 			return "", ErrRsyncNotFound.Wrap(rsyncErr)
+		case kind == TypeNFS:
+			return kind, s.nfsUsable(m)
+		case kind == TypeSMB:
+			return kind, s.smbUsable(m)
 		default:
 			return "", unsupported(kind)
 		}
@@ -138,17 +166,32 @@ func (o Options) kind(m core.MachineContext, f *config.SyncedFolder) (string, er
 		types = allowed
 	}
 	other := ""
+	var why error
 	for _, kind := range types {
 		switch kind = strings.TrimPrefix(kind, ":"); {
 		case kind == TypeVirtualBox && vboxsf, kind == TypeRsync && rsyncErr == nil:
 			return kind, nil
+		case kind == TypeNFS || kind == TypeSMB:
+			reason := s.nfsUsable(m)
+			if kind == TypeSMB {
+				reason = s.smbUsable(m)
+			}
+			if reason == nil {
+				return kind, nil
+			}
+			if why == nil {
+				why = reason
+			}
 		// A plugin type is never chosen by default.
-		case kind != TypeVirtualBox && kind != TypeRsync && !slices.Contains(o.pluginTypes(), kind):
+		case kind != TypeVirtualBox && kind != TypeRsync && !slices.Contains(s.pluginTypes(), kind):
 			other = kind
 		}
 	}
 	if other != "" {
 		return "", unsupported(other)
+	}
+	if why != nil {
+		return "", why
 	}
 	return "", ErrNoDefaultType.With("folder", label(f)).With("types", strings.Join(types, ", "))
 }
@@ -191,6 +234,31 @@ func shareName(id string) string {
 func (f folder) id() string { return cmp.Or(f.set.ID.V, f.set.Name, f.guest()) }
 
 func hasControl(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
+
+// checkFromBox keeps a box from opening a directory outside the project to the
+// network, also through a link (ADR-034).
+func checkFromBox(root string, f folder) error {
+	if !f.set.TypeFromBox || f.kind != TypeNFS && f.kind != TypeSMB {
+		return nil
+	}
+	inside, err := filepath.Rel(realPath(root), realPath(f.host))
+	if err == nil && filepath.IsLocal(inside) {
+		return nil
+	}
+	return ErrFromBox.With("folder", label(&f.set)).With("type", f.kind).With("path", f.host)
+}
+
+// realPath is a path with its links followed, as far as it exists.
+func realPath(path string) string {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		return target
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(realPath(parent), filepath.Base(path))
+}
 
 // drivePath is a path of a Windows guest that names its drive.
 var drivePath = regexp.MustCompile(`^[A-Za-z]:[/\\]`)
@@ -239,6 +307,20 @@ func checkSettings(f folder, windows bool) error {
 		if guest != "" && !strings.HasPrefix(guest, "/") {
 			return invalid("the guest path must start with \"/\"")
 		}
+	case TypeNFS, TypeSMB:
+		if windows {
+			return unsupported(fmt.Sprintf("the type %q in a Windows guest", f.kind), "Use the type \"virtualbox\".")
+		}
+		if s.Automount.V {
+			return unsupported(fmt.Sprintf("automount with the type %q", f.kind), "Leave it out; vgo mounts the folder itself.")
+		}
+		if !strings.HasPrefix(f.guest(), "/") {
+			return invalid(fmt.Sprintf("the type %q needs a guest path that starts with \"/\"", f.kind))
+		}
+		if f.kind == TypeNFS {
+			return checkNFS(f)
+		}
+		return checkSMB(f)
 	case TypeRsync:
 		if windows {
 			return unsupported("the type \"rsync\" in a Windows guest",
@@ -301,7 +383,15 @@ func (s *manager) Check(m core.MachineContext) error {
 			return err
 		}
 	}
-	return nil
+	if err := s.checkNFSFolders(m, folders); err != nil {
+		return err
+	}
+	return s.checkSMBFolders(m, folders)
+}
+
+// Cleanup takes the exports and shares of the machine away.
+func (s *manager) Cleanup(ctx context.Context, m core.MachineContext) error {
+	return errors.Join(s.closeNFS(ctx, m), s.unshare(ctx, m))
 }
 
 // ready resolves the folders and follows the links of their host paths.
@@ -334,8 +424,8 @@ func (s *manager) ready(m core.MachineContext, create bool) ([]folder, error) {
 	return folders, nil
 }
 
-// Prepare makes the missing host directories, shares the "virtualbox" folders
-// and remembers the "rsync" ones. The machine is off.
+// Prepare makes the missing host directories, shares the "virtualbox" and "smb"
+// folders and remembers the "rsync" ones. The machine is off.
 func (s *manager) Prepare(ctx context.Context, m core.MachineContext, host core.SharedFolderHost) error {
 	folders, err := s.ready(m, true)
 	if err != nil {
@@ -361,6 +451,15 @@ func (s *manager) Prepare(ctx context.Context, m core.MachineContext, host core.
 		}
 	case len(shares) > 0:
 		return ErrUnusable.With("type", TypeVirtualBox)
+	}
+	if len(exported(folders)) == 0 {
+		// The machine works without; "destroy" is stricter.
+		if err := s.closeNFS(ctx, m); err != nil {
+			m.UI().Warn("NFS exports the machine no longer uses are still there: " + err.Error())
+		}
+	}
+	if err := s.share(ctx, m, folders); err != nil {
+		return err
 	}
 	return remember(m, synced)
 }
@@ -389,27 +488,62 @@ func (s *manager) Enable(ctx context.Context, t core.FolderTarget) error {
 	return s.enablePlugins(ctx, t, folders)
 }
 
+// mount mounts the folders of the types "virtualbox", "nfs" and "smb", in the
+// order given.
 func (s *manager) mount(ctx context.Context, t core.FolderTarget, folders []folder) error {
+	boxed, nfs, smb := ofKind(folders, TypeVirtualBox), ofKind(folders, TypeNFS), ofKind(folders, TypeSMB)
 	ui := t.Machine.UI()
-	mounted := slices.DeleteFunc(slices.Clone(folders), func(f folder) bool { return f.kind != TypeVirtualBox })
-	if len(mounted) == 0 {
-		return nil
-	}
+
 	mounter, ok := t.Guest.(core.SharedFolderMounter)
-	if !ok && slices.ContainsFunc(mounted, func(f folder) bool { return f.guest() != "" }) {
+	if !ok && slices.ContainsFunc(boxed, func(f folder) bool { return f.guest() != "" }) {
 		return ErrGuest.With("guest", t.Guest.Name()).With("what", "mounting VirtualBox shared folders")
 	}
-	ui.Output("Mounting shared folders...")
-	for _, f := range mounted {
-		if f.guest() == "" {
+	nfsMounter, ok := t.Guest.(core.NFSMounter)
+	if !ok && len(nfs) > 0 {
+		return ErrGuest.With("guest", t.Guest.Name()).With("what", "mounting NFS shared folders")
+	}
+	nfsHost := ""
+	if len(nfs) > 0 {
+		if t.Machine.Config().NFS.VerifyInstalled.V {
+			if err := nfsMounter.InstallNFS(ctx, t.Communicator); err != nil {
+				return err //nolint:wrapcheck // the guest says what failed
+			}
+		}
+		var err error
+		if nfsHost, err = s.openNFS(ctx, t, nfs); err != nil {
+			return err
+		}
+	}
+	var target *smbTarget
+	if len(smb) > 0 {
+		var err error
+		if target, err = s.openSMB(ctx, t, smb); err != nil {
+			return err
+		}
+	}
+	if len(boxed)+len(nfs)+len(smb) > 0 {
+		ui.Output("Mounting shared folders...")
+	}
+	for _, f := range folders {
+		if f.kind == TypeVirtualBox && f.guest() == "" {
 			ui.Detail("Automounting disabled: " + f.host)
 			continue
 		}
-		ui.Detail(f.host + " => " + f.guest())
-		err := mounter.MountSharedFolder(ctx, t.Communicator, core.SharedMount{
-			Name: shareName(f.id()), GuestPath: f.guest(),
-			Owner: f.set.Owner.V, Group: f.set.Group.V, Options: slices.Clone(f.set.MountOptions.V),
-		})
+		var err error
+		switch f.kind {
+		case TypeVirtualBox:
+			ui.Detail(f.host + " => " + f.guest())
+			err = mounter.MountSharedFolder(ctx, t.Communicator, core.SharedMount{
+				Name: shareName(f.id()), GuestPath: f.guest(),
+				Owner: f.set.Owner.V, Group: f.set.Group.V, Options: slices.Clone(f.set.MountOptions.V),
+			})
+		case TypeNFS:
+			ui.Detail(f.host + " => " + f.guest() + " (NFS)")
+			err = mountNFS(ctx, t, nfsMounter, nfsHost, f)
+		case TypeSMB:
+			ui.Detail(f.host + " => " + f.guest() + " (SMB)")
+			err = s.mountSMB(ctx, t, target, f)
+		}
 		if err != nil {
 			return err //nolint:wrapcheck // the guest says what failed
 		}

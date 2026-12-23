@@ -155,7 +155,7 @@ func TestUpRefusesBeforeCreating(t *testing.T) {
 		},
 		"a declared folder that nothing can set up": {
 			vagrantfile(`  config.vm.synced_folder "data", "/data"`), func(h *harness) { h.folders.noType = true },
-			syncedfolder.ErrNoDefaultType, "does not implement SMB",
+			syncedfolder.ErrNoDefaultType, "type: \"smb\"",
 		},
 		"too little disk":      {basic, func(h *harness) { h.free = 1 }, ErrDiskSpace, "--ignore-disk-space"},
 		"no access for SYSTEM": {basic, func(h *harness) { h.host.noAccess = true }, ErrSystemAccess, "SYSTEM"},

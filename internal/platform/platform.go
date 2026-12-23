@@ -24,6 +24,8 @@ type Platform struct {
 	// Memory returns the physical memory in bytes: all of it, and what is
 	// free for new programs. available is 0 where the system does not say.
 	Memory func() (available, total uint64, err error)
+	// Owner returns the numbers of the user and group a file belongs to.
+	Owner func(path string) (uid, gid uint32, err error)
 }
 
 // Host returns the real platform.
@@ -38,6 +40,7 @@ func Host() Platform {
 		IsAdmin:     isAdmin,
 		CPUs:        runtime.NumCPU,
 		Memory:      memory,
+		Owner:       owner,
 	}
 }
 

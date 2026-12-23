@@ -86,7 +86,7 @@ func installAnsible(ctx context.Context, in inside, a *config.Ansible) error {
 		return pipInstallAnsible(ctx, in, a)
 	}
 	const what = "install Ansible"
-	switch in.t.Guest.Name() {
+	switch guest.Family(in.t.Guest.Name()) {
 	case guest.Alpine:
 		return in.sudo(ctx, what, "apk add --update --no-cache python3 ansible", linkPython,
 			"if [ ! -e /usr/bin/pip ]; then ln -sf pip3 /usr/bin/pip ; fi")
@@ -115,9 +115,12 @@ func installAnsible(ctx context.Context, in inside, a *config.Ansible) error {
 		return rpmInstallAnsible(ctx, in)
 	case guest.SUSE:
 		return in.sudo(ctx, what, "zypper --non-interactive --quiet install ansible")
+	case guest.FreeBSD:
+		// The name has the version of Python in it, which Vagrant wrote down once.
+		return in.sudo(ctx, what, `pkg install -qy "$(pkg search -q -S name -L name '^py3[0-9]+-ansible$' | sort | tail -n 1)"`)
 	}
 	return ErrInstall.With("provisioner", label(in.p)).With("software", "Ansible").With("guest", in.t.Guest.Name()).
-		With("supported", "alpine, arch, debian, ubuntu, fedora, redhat, centos, rocky, alma, amazon and suse")
+		With("supported", "alpine, arch, debian, ubuntu, fedora, redhat, centos, rocky, alma, amazon, suse and freebsd")
 }
 
 // rpmInstallAnsible installs from EPEL, which it adds when it is not there.
@@ -162,7 +165,7 @@ func pipInstallAnsible(ctx context.Context, in inside, a *config.Ansible) error 
 		return in.execute(ctx, "install pip", line, false)
 	}
 	var err error
-	switch name := in.t.Guest.Name(); name {
+	switch name := in.t.Guest.Name(); guest.Family(name) {
 	case guest.Alpine:
 		err = in.sudo(ctx, what, "apk add --update --no-cache python3", linkPython,
 			"apk add --update --no-cache --virtual .build-deps python3-dev libffi-dev openssl-dev build-base")

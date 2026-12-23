@@ -11,8 +11,8 @@ import (
 	"github.com/NoobforAl/vgo/internal/config/source"
 )
 
-// provisionerTypes are the types Vagrant ships. The settings of shell, file,
-// docker, podman, ansible and ansible_local are typed.
+// provisionerTypes are the types Vagrant ships. "container" is one a file may
+// name, though it does nothing in Vagrant; vgo refuses it.
 var provisionerTypes = []string{
 	"shell", "file", "ansible", "ansible_local", "cfengine", "chef_apply", "chef_client",
 	"chef_solo", "chef_zero", "container", "docker", "podman", "puppet", "puppet_server", "salt",
@@ -34,8 +34,12 @@ type Provisioner struct {
 	Container *Container
 	// Ansible is set when Type is "ansible" or "ansible_local".
 	Ansible *Ansible
-	// Unchecked keeps the settings of other types, which are not checked yet.
-	Unchecked []source.Node
+	// Chef is set for chef_solo, chef_zero, chef_client and chef_apply.
+	Chef *Chef
+	// Puppet is set for puppet and puppet_server.
+	Puppet   *Puppet
+	Salt     *Salt     // set when Type is "salt"
+	CFEngine *CFEngine // set when Type is "cfengine"
 
 	// Plugin says that a plugin provides the type.
 	Plugin bool
@@ -230,6 +234,12 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 		return
 	}
 
+	if kind == "container" {
+		d.errorf(c.Pos, "the \"container\" provisioner is not supported: in Vagrant it does nothing by itself; "+
+			"use \"docker\" or \"podman\"")
+		return
+	}
+
 	p := vm.provisioner(name)
 	isNew := false
 	if p == nil {
@@ -240,7 +250,6 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 		return
 	}
 	next := &Provisioner{Type: kind, Plugin: plugin}
-	typed := kind == "shell" || kind == "file" || isContainer(kind) || isAnsible(kind)
 	switch {
 	case kind == "shell" || kind == "file":
 		options = append(options, d.bodyEntries(c.Block, "provision")...)
@@ -248,6 +257,8 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 		next.Container = &Container{}
 	case isAnsible(kind):
 		next.Ansible = &Ansible{}
+	case isTool(kind):
+		next.newTool()
 	case plugin:
 		next.Settings = map[string]any{}
 		options = d.pluginOptions(next.Settings, options, c.Block)
@@ -268,32 +279,34 @@ func (d *decoder) provision(vm *VM, c source.Call) {
 	for _, e := range options {
 		apply(e)
 	}
-	switch {
-	case isContainer(kind) || isAnsible(kind):
+	if isContainer(kind) || isAnsible(kind) || isTool(kind) {
 		d.provisionerBody(next, c.Block, apply)
-	case !typed && !plugin && c.Block != nil:
-		// The blocks of unchecked types may call methods, such as add_recipe,
-		// so they are kept whole.
-		next.Unchecked = append(next.Unchecked, c.Block.Body...)
+	}
+	if setting := next.usesHost(); d.fromBox && setting != "" {
+		d.warnf(c.Pos, "the %q provisioner of a box Vagrantfile is ignored, because its %s names something "+
+			"of this computer", kind, setting)
+		if isNew {
+			vm.Provisioners = vm.Provisioners[:len(vm.Provisioners)-1]
+		}
+		return
 	}
 	if !isNew {
 		p.mergeConfig(p, next)
 		return
 	}
 	p.Shell, p.File, p.Container, p.Ansible = next.Shell, next.File, next.Container, next.Ansible
-	p.Unchecked, p.Settings = next.Unchecked, next.Settings
+	p.Chef, p.Puppet, p.Salt, p.CFEngine = next.Chef, next.Puppet, next.Salt, next.CFEngine
+	p.Settings = next.Settings
 	switch {
 	case kind == "shell" && p.Shell == nil:
 		p.Shell = &Shell{}
 	case kind == "file" && p.File == nil:
 		p.File = &FileProvisioner{}
-	case !typed && !plugin:
-		d.warnf(c.Pos, "the settings of the %q provisioner are not checked yet", kind)
 	}
 }
 
-// provisionerBody reads the block of a docker, podman or ansible provisioner,
-// in the order written.
+// provisionerBody reads the block of a provisioner other than shell and file, in
+// the order written.
 func (d *decoder) provisionerBody(p *Provisioner, b *source.Block, apply func(source.Entry)) {
 	if b == nil {
 		return
@@ -309,6 +322,10 @@ func (d *decoder) provisionerBody(p *Provisioner, b *source.Block, apply func(so
 		case source.Call:
 			if p.Container != nil {
 				d.containerCall(p, n)
+				continue
+			}
+			if isTool(p.Type) {
+				d.toolCall(p, n)
 				continue
 			}
 			d.errorf(n.Pos, "unknown method %q of the %s provisioner, which has settings only",
@@ -336,7 +353,7 @@ func (d *decoder) provisionerOption(p *Provisioner, e source.Entry) {
 	case "ansible", "ansible_local":
 		d.ansibleOption(p, e)
 	default:
-		p.Unchecked = append(p.Unchecked, source.Setting{Path: []string{e.Key}, Value: e.Value, Pos: e.Pos})
+		d.toolOption(p, e)
 	}
 }
 
@@ -391,13 +408,13 @@ func (p *Provisioner) mergeConfig(low, high *Provisioner) {
 			}
 		}
 	}
-	unchecked := append(slices.Clone(low.Unchecked), high.Unchecked...)
+	p.mergeTools(low, high)
 	var settings map[string]any
 	if low.Settings != nil || high.Settings != nil {
 		settings = mergeSettings(low.Settings, high.Settings)
 	}
 	p.Shell, p.File, p.Container, p.Ansible = shell, file, container, ansible
-	p.Unchecked, p.Settings = unchecked, settings
+	p.Settings = settings
 }
 
 // mergeProvisioners merges by name. A redefined provisioner moves to the place
@@ -457,6 +474,9 @@ func (v *VM) finalizeProvisioners(env *Environment) {
 				env.sensitive = append(env.sensitive, p.Ansible.secretsOf()...)
 			}
 		}
+		if isTool(p.Type) {
+			p.finalizeTool(v, env)
+		}
 		if p.Shell != nil {
 			shell := *p.Shell
 			shell.finalize()
@@ -505,6 +525,9 @@ func (c *checker) provisioners(all []*Provisioner) {
 		}
 		if p.Ansible != nil {
 			c.ansible(p)
+		}
+		if isTool(p.Type) {
+			c.tool(p)
 		}
 	}
 }

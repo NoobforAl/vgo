@@ -3,264 +3,136 @@
 
 package autocomplete
 
-import (
-	"fmt"
-	"strings"
-)
+// Every script asks vgo what fits, so the shells cannot offer different things
+// and the command table is read in one place (see answer). A script only gives
+// the words to vgo and the answer to the shell. Two rules hold in all of them:
+//
+//   - The vgo that is asked is the one on the PATH, never the program whose name
+//     was typed: pressing Tab after "./vgo" must not run a file of the project.
+//   - The answer is data. It is never evaluated, and a word is quoted for the
+//     command line by the shell's own means.
 
-// The scripts all work the same way. They collect the words before the one
-// being completed, without flags and without the file name after --log-file,
-// and join them with spaces. That is the path of a node: its words are offered,
-// or its flags and the global flags when the word starts with "-". A path with
-// no node gets the shell's own file name completion.
-
-const header = "# %s completion for vgo. Made by \"vgo autocomplete script %s\"; do not edit.\n"
-
-func bashScript(m model) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, header, "bash", "bash")
-	b.WriteString(`_vgo() {
-    local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[COMP_CWORD-1]}
-    if [[ $prev == --log-file ]]; then
-        COMPREPLY=($(compgen -f -- "$cur"))
+const bashScript = `# bash completion for vgo. Made by "vgo autocomplete script bash"; do not edit.
+_vgo() {
+    # bash splits words at "=" and ":" too. Put them together again: a new word
+    # starts only after a space.
+    local line=${COMP_LINE:0:COMP_POINT} n=0 i rest part=""
+    local -a words
+    words=("")
+    line=${line#*"${COMP_WORDS[0]}"}
+    for ((i = 1; i <= COMP_CWORD; i++)); do
+        rest=${line#"${line%%[![:space:]]*}"}
+        if [[ $rest != "$line" ]]; then
+            n=$((n + 1))
+            words[n]=""
+        fi
+        part=${COMP_WORDS[i]}
+        if ((i == COMP_CWORD)); then
+            part=$rest
+        fi
+        words[n]+=$part
+        line=${rest#"$part"}
+    done
+    # bash replaces only the last part. What stands before it stays.
+    if [[ $part == [=:]* ]]; then
+        part=""
+    fi
+    local typed=${words[n]}
+    local kept=${typed%"$part"} answer word
+    if [[ $kept == *[\'\"\\]* ]]; then
         return
     fi
-    local path="" skip=0 i w
-    for ((i = 1; i < COMP_CWORD; i++)); do
-        w=${COMP_WORDS[i]}
-        if ((skip)); then
-            skip=0
-            continue
+    COMPREPLY=()
+    while IFS= read -r answer; do
+        if [[ $answer == files ]]; then
+            return
         fi
-        case $w in
-        --log-file) skip=1 ;;
-        -*) ;;
-        *) path="${path:+$path }$w" ;;
+        word=${answer%%$'\t'*}
+        word=${word#"$kept"}
+        case $part in
+        # Between quotes only a word that needs no more quoting can be put in.
+        \'*) [[ $word == *\'* ]] || COMPREPLY+=("$word") ;;
+        \"*) [[ $word == *[\"\$\` + "`" + `\\!]* ]] || COMPREPLY+=("$word") ;;
+        *)
+            printf -v word %q "$word"
+            COMPREPLY+=("$word")
+            ;;
         esac
-    done
-`)
-	fmt.Fprintf(&b, "    local global=%s words=\"\" flags=\"\"\n", shQuote(joinWords(m.global)))
-	b.WriteString("    case $path in\n")
-	for _, n := range m.nodes {
-		fmt.Fprintf(&b, "    %s)", shQuote(n.path))
-		if len(n.words) > 0 {
-			fmt.Fprintf(&b, " words=%s", shQuote(joinWords(n.words)))
-		}
-		if len(n.flags) > 0 {
-			fmt.Fprintf(&b, " flags=%s", shQuote(joinWords(n.flags)))
-		}
-		b.WriteString(" ;;\n")
-	}
-	b.WriteString(`    esac
-    if [[ $cur == -* ]]; then
-        COMPREPLY=($(compgen -W "$flags $global" -- "$cur"))
-    else
-        COMPREPLY=($(compgen -W "$words" -- "$cur"))
+    done < <(command vgo autocomplete complete bash -- "${words[@]:1}" 2>/dev/null)
+    if ((${#COMPREPLY[@]} == 0)); then
+        # A name is wanted here, not a file. bash 3 has no compopt.
+        compopt +o default 2>/dev/null
     fi
 }
 complete -o default -F _vgo vgo vgo.exe
-`)
-	return b.String()
-}
+`
 
-func zshScript(m model) string {
-	var b strings.Builder
-	b.WriteString("#compdef vgo vgo.exe\n")
-	fmt.Fprintf(&b, header, "zsh", "zsh")
-	b.WriteString(`_vgo() {
-    local -a choices flags global
-    local vpath="" skip=0 i w
-    if [[ ${words[CURRENT-1]} == --log-file ]]; then
-        _files
-        return
+const zshScript = `#compdef vgo vgo.exe
+# zsh completion for vgo. Made by "vgo autocomplete script zsh"; do not edit.
+_vgo() {
+    local -a before matches shown
+    local answer word desc
+    if ((CURRENT > 2)); then
+        before=("${(@Q)words[2,CURRENT-1]}")
     fi
-    for ((i = 2; i < CURRENT; i++)); do
-        w=${words[i]}
-        if ((skip)); then
-            skip=0
-            continue
+    while IFS= read -r answer; do
+        if [[ $answer == files ]]; then
+            _files
+            return
         fi
-        case $w in
-        --log-file) skip=1 ;;
-        -*) ;;
-        *) vpath="${vpath:+$vpath }$w" ;;
-        esac
-    done
-`)
-	fmt.Fprintf(&b, "    global=(%s)\n", zshItems(m.global))
-	b.WriteString("    case $vpath in\n")
-	for _, n := range m.nodes {
-		fmt.Fprintf(&b, "    %s)", shQuote(n.path))
-		if len(n.words) > 0 {
-			fmt.Fprintf(&b, " choices=(%s)", zshItems(n.words))
-		}
-		if len(n.flags) > 0 {
-			fmt.Fprintf(&b, " flags=(%s)", zshItems(n.flags))
-		}
-		b.WriteString(" ;;\n")
-	}
-	b.WriteString(`    esac
-    if [[ ${words[CURRENT]} == -* ]]; then
-        _describe -t options option flags -- global
-    elif ((${#choices})); then
-        _describe -t commands command choices
-    else
-        _files
-    fi
+        word=${answer%%$'\t'*}
+        desc=${answer#*$'\t'}
+        matches+=("$word")
+        shown+=("$word${desc:+  -- $desc}")
+    done < <(command vgo autocomplete complete zsh -- "${before[@]}" "${(Q)PREFIX}" 2>/dev/null)
+    # compadd quotes what it puts on the command line.
+    compadd -l -d shown -a matches
 }
 if (($+functions[compdef])); then
     compdef _vgo vgo vgo.exe
 else
     autoload -Uz compinit && compinit && compdef _vgo vgo vgo.exe
 fi
-`)
-	return b.String()
-}
+`
 
-func fishScript(m model) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, header, "fish", "fish")
-	b.WriteString(`function __vgo_path
-    set -l out
-    set -l skip 0
+const fishScript = `# fish completion for vgo. Made by "vgo autocomplete script fish"; do not edit.
+function __vgo_complete
     set -l words (commandline -opc)
     set -e words[1]
-    for w in $words
-        if test $skip = 1
-            set skip 0
-            continue
-        end
-        switch $w
-            case --log-file
-                set skip 1
-            case '-*'
-            case '*'
-                set -a out $w
-        end
+    set -l current (commandline -ct)
+    set -l answer (command vgo autocomplete complete fish -- $words "$current" 2>/dev/null)
+    if test "$answer" = files
+        __fish_complete_path "$current"
+    else if set -q answer[1]
+        # fish quotes what it puts on the command line.
+        printf '%s\n' $answer
     end
-    string join ' ' -- $out
 end
-
-function __vgo_at
-    set -l p (__vgo_path)
-    test "$p" = "$argv[1]"
-end
-
 complete -c vgo -e
 complete -c vgo.exe -e
-`)
-	for _, f := range m.global {
-		b.WriteString("complete -c vgo -c vgo.exe -l " + strings.TrimPrefix(f.word, "--"))
-		if f.word == logFileFlag {
-			b.WriteString(" -r -F")
-		}
-		b.WriteString(" -d " + fishQuote(f.desc) + "\n")
-	}
-	for _, n := range m.nodes {
-		cond := fishQuote("__vgo_at " + fishQuote(n.path))
-		for _, w := range n.words {
-			fmt.Fprintf(&b, "complete -c vgo -c vgo.exe -n %s -f -a %s -d %s\n", cond, fishQuote(w.word), fishQuote(w.desc))
-		}
-		for _, f := range n.flags {
-			fmt.Fprintf(&b, "complete -c vgo -c vgo.exe -n %s -l %s -d %s\n",
-				cond, strings.TrimPrefix(f.word, "--"), fishQuote(f.desc))
-		}
-	}
-	return b.String()
-}
+complete -c vgo -c vgo.exe -f -a '(__vgo_complete)'
+`
 
-func powershellScript(m model) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, header, "PowerShell", "powershell")
-	b.WriteString("Register-ArgumentCompleter -Native -CommandName 'vgo', 'vgo.exe' -ScriptBlock {\n")
-	b.WriteString("    param($wordToComplete, $commandAst, $cursorPosition)\n")
-	fmt.Fprintf(&b, "    $global = @(%s)\n", psItems(m.global))
-	b.WriteString("    $words = @{\n")
-	for _, n := range m.nodes {
-		if len(n.words) > 0 {
-			fmt.Fprintf(&b, "        %s = @(%s)\n", psQuote(n.path), psItems(n.words))
-		}
-	}
-	b.WriteString("    }\n    $flags = @{\n")
-	for _, n := range m.nodes {
-		fmt.Fprintf(&b, "        %s = @(%s)\n", psQuote(n.path), psItems(n.flags))
-	}
-	b.WriteString(`    }
-    $before = @($commandAst.CommandElements | Select-Object -Skip 1 |
-        Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object { $_.Extent.Text })
-    if ($before.Count -gt 0 -and $before[-1] -eq '--log-file') { return }
-    $path = @()
-    $skip = $false
-    foreach ($w in $before) {
-        if ($skip) { $skip = $false; continue }
-        if ($w -eq '--log-file') { $skip = $true; continue }
-        if ($w.StartsWith('-')) { continue }
-        $path += $w
-    }
-    $path = $path -join ' '
-    if ($wordToComplete.StartsWith('-')) {
-        if (-not $flags.ContainsKey($path)) { $candidates = $global } else { $candidates = $flags[$path] + $global }
-        $kind = 'ParameterName'
-    } elseif ($words.ContainsKey($path)) {
-        $candidates = $words[$path]
-        $kind = 'ParameterValue'
-    } else {
-        return
-    }
-    foreach ($c in $candidates) {
-        if ($c.w.StartsWith($wordToComplete, [StringComparison]::OrdinalIgnoreCase)) {
-            [System.Management.Automation.CompletionResult]::new($c.w, $c.w, $kind, $c.d)
+const powershellScript = `# PowerShell completion for vgo. Made by "vgo autocomplete script powershell"; do not edit.
+Register-ArgumentCompleter -Native -CommandName 'vgo', 'vgo.exe' -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $vgo = Get-Command vgo -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $vgo) { return }
+    $words = @($commandAst.CommandElements | Select-Object -Skip 1 |
+        Where-Object { $_.Extent.EndOffset -lt $cursorPosition } | ForEach-Object {
+            if ($_ -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $_.Value } else { $_.Extent.Text }
+        })
+    $words += "$wordToComplete".Trim("'", '"')
+    $line = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($words -join [string][char]0))
+    foreach ($answer in @(& $vgo.Source autocomplete complete powershell $line 2>$null)) {
+        $item = ConvertFrom-Json $answer
+        $text = $item.w
+        if ($text -cmatch '[^A-Za-z0-9_./=+-]') {
+            $text = "'" + [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($text) + "'"
         }
+        $kind = if ($item.w.StartsWith('-')) { 'ParameterName' } else { 'ParameterValue' }
+        $tip = if ($item.d) { $item.d } else { $item.w }
+        [System.Management.Automation.CompletionResult]::new($text, $item.w, $kind, $tip)
     }
 }
-`)
-	return b.String()
-}
-
-func joinWords(items []item) string {
-	words := make([]string, len(items))
-	for i, it := range items {
-		words[i] = it.word
-	}
-	return strings.Join(words, " ")
-}
-
-// shQuote quotes s for bash, zsh and fish: inside single quotes only the quote
-// itself needs care.
-func shQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// fishQuote quotes s for fish, where a backslash inside single quotes escapes
-// a quote or another backslash.
-func fishQuote(s string) string {
-	return "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(s) + "'"
-}
-
-// zshItems are "word:description" entries for _describe, which splits at the
-// first colon that is not escaped.
-func zshItems(items []item) string {
-	parts := make([]string, len(items))
-	for i, it := range items {
-		parts[i] = shQuote(strings.ReplaceAll(it.word, ":", `\:`) + ":" + it.desc)
-	}
-	return strings.Join(parts, " ")
-}
-
-func psQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
-// psItems are tables of word and tooltip; a table, unlike a pair, is not
-// flattened into the list that holds it. A tooltip may not be empty.
-func psItems(items []item) string {
-	parts := make([]string, len(items))
-	for i, it := range items {
-		desc := it.desc
-		if desc == "" {
-			desc = it.word
-		}
-		parts[i] = "@{w = " + psQuote(it.word) + "; d = " + psQuote(desc) + "}"
-	}
-	return strings.Join(parts, ", ")
-}
+`

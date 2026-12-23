@@ -114,7 +114,7 @@ func Load(p platform.Platform, plugins config.PluginTypes) (*Result, error) {
 		})
 	}
 
-	layers, err := readLayers(p, res.ProjectFile, names)
+	layers, err := readLayers(p, res.ProjectFile, names, plugins.ProviderNames())
 	if err != nil {
 		return nil, invalid(err)
 	}
@@ -124,7 +124,7 @@ func Load(p platform.Platform, plugins config.PluginTypes) (*Result, error) {
 		provider = DefaultProvider
 	}
 	res.layers = layers
-	boxes, warnings, err := boxLayer(p)
+	boxes, warnings, err := boxLayer(p, plugins)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +229,7 @@ func contains(seen []os.FileInfo, info os.FileInfo) bool {
 }
 
 // readLayers returns the home layer, if any, then the project layer.
-func readLayers(p platform.Platform, project string, names []string) ([]config.Layer, error) {
+func readLayers(p platform.Platform, project string, names, plugins []string) ([]config.Layer, error) {
 	var layers []config.Layer
 
 	home, _, err := state.HomeDir(p)
@@ -253,7 +253,7 @@ func readLayers(p platform.Platform, project string, names []string) ([]config.L
 		if !ok {
 			continue
 		}
-		file, err := readFile(path)
+		file, err := readFile(path, plugins)
 		if err != nil {
 			return nil, err
 		}
@@ -266,7 +266,7 @@ func readLayers(p platform.Platform, project string, names []string) ([]config.L
 // lowest layer of a machine that uses it. It only reads. A home directory that
 // vgo may not use holds no box of vgo's, so there is then no box layer, and a
 // warning says why.
-func boxLayer(p platform.Platform) (func(name, version, architecture, provider string) (*source.File, error), source.Diagnostics, error) {
+func boxLayer(p platform.Platform, plugins config.PluginTypes) (func(name, version, architecture, provider string) (*source.File, error), source.Diagnostics, error) {
 	home, err := state.NewHome(p)
 	if err != nil {
 		return nil, nil, fmt.Errorf("find the home directory: %w", err)
@@ -282,7 +282,7 @@ func boxLayer(p platform.Platform) (func(name, version, architecture, provider s
 	return func(name, version, architecture, provider string) (*source.File, error) {
 		query := box.Query{Name: name, Version: version, Architecture: architecture}
 		if provider != "" {
-			query.Providers = []string{provider}
+			query.Providers = plugins.BoxFormats(provider)
 		}
 		found, ok, err := store.Find(query)
 		if err != nil || !ok {
@@ -292,8 +292,9 @@ func boxLayer(p platform.Platform) (func(name, version, architecture, provider s
 		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
-		// A box may name the key it carries, which no other file may.
-		return readWith(path, rubyfile.ParseBox)
+		// A box may name the key it carries, which no other file may. It does
+		// not learn of plugins: it may not configure their providers.
+		return readWith(path, rubyfile.ParseBox, nil)
 	}, nil, nil
 }
 
@@ -303,16 +304,21 @@ func samePath(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(x, y)
 }
 
-// readFile parses one file and the files it includes.
-func readFile(path string) (*source.File, error) { return readWith(path, rubyfile.Parse) }
+// readFile parses one file and the files it includes. plugins are the providers
+// of plugins.
+func readFile(path string, plugins []string) (*source.File, error) {
+	return readWith(path, func(path string, src []byte) (*source.File, error) {
+		return rubyfile.Parse(path, src, plugins...)
+	}, plugins)
+}
 
 // rubyReader is how a file written in Ruby is read.
 type rubyReader = func(path string, src []byte) (*source.File, error)
 
 // readWith is readFile with the reader for the file itself; the files it
 // includes are read as any other.
-func readWith(path string, ruby rubyReader) (*source.File, error) {
-	file, err := parse(path, ruby)
+func readWith(path string, ruby rubyReader, plugins []string) (*source.File, error) {
+	file, err := parse(path, ruby, plugins)
 	if err != nil {
 		return nil, err
 	}
@@ -322,7 +328,9 @@ func readWith(path string, ruby rubyReader) (*source.File, error) {
 		if _, err := os.Stat(included); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		extra, err := parse(included, rubyfile.Parse)
+		extra, err := parse(included, func(path string, src []byte) (*source.File, error) {
+			return rubyfile.Parse(path, src, plugins...)
+		}, plugins)
 		if err != nil {
 			return nil, err
 		}
@@ -333,14 +341,14 @@ func readWith(path string, ruby rubyReader) (*source.File, error) {
 	return file, nil
 }
 
-func parse(path string, ruby rubyReader) (*source.File, error) {
+func parse(path string, ruby rubyReader, plugins []string) (*source.File, error) {
 	src, err := read(path)
 	if err != nil {
 		return nil, err
 	}
 	var file *source.File
 	if isHCL(path) {
-		file, err = hclfile.Parse(path, src)
+		file, err = hclfile.Parse(path, src, plugins...)
 	} else {
 		file, err = ruby(path, src)
 	}

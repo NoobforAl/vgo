@@ -19,10 +19,9 @@ type shell struct {
 	name   string // as in --bash and "script bash"
 	short  string // Vagrant's one-letter flag, or ""
 	title  string
-	script func(model) string
+	script string
 	// body goes into the profile. It loads the script from vgo each time the
-	// shell starts, so it always matches the vgo that runs, plugin commands
-	// included.
+	// shell starts, so it always matches the vgo that runs.
 	body string
 }
 

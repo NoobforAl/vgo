@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/NoobforAl/vgo/internal/cli"
+	"github.com/NoobforAl/vgo/internal/config/source"
 )
 
 // Kind is a sort of thing a plugin can add to vgo.
@@ -14,6 +15,7 @@ const (
 	Command      Kind = "command"
 	Provisioner  Kind = "provisioner"
 	SyncedFolder Kind = "synced-folder"
+	Provider     Kind = "provider"
 )
 
 // The types that the configuration accepts without a plugin. A test keeps these
@@ -36,6 +38,8 @@ func Builtin(kind Kind, name string) bool {
 		return slices.Contains(builtinProvisioners, name)
 	case SyncedFolder:
 		return slices.Contains(builtinFolders, name)
+	case Provider:
+		return source.BuiltinProvider(name)
 	}
 	return false
 }

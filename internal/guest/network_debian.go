@@ -46,8 +46,8 @@ func (g guest) debian(ctx context.Context, c core.Communicator, links []link) er
 	return g.ifupdown(ctx, c, links)
 }
 
-// withoutBlocks takes the blocks of an earlier run out of /etc/network/interfaces.
-func withoutBlocks(content string) (rest string, found bool, err error) {
+// withoutBlocks takes the blocks of an earlier run out of the content of a file.
+func withoutBlocks(file, content string) (rest string, found bool, err error) {
 	var kept []string
 	inside := false
 	for line := range strings.Lines(content) {
@@ -63,7 +63,7 @@ func withoutBlocks(content string) (rest string, found bool, err error) {
 	}
 	if inside {
 		return "", false, ErrNetworkUnsupported.With("reason",
-			interfacesFile+" has a "+beginMark+" line without "+endMark+"; correct the file in the machine")
+			file+" has a "+beginMark+" line without "+endMark+"; correct the file in the machine")
 	}
 	rest = strings.TrimRight(strings.Join(kept, "\n"), "\n")
 	if rest != "" {
@@ -75,12 +75,11 @@ func withoutBlocks(content string) (rest string, found bool, err error) {
 // ifupdown keeps the interfaces in /etc/network/interfaces, as Alpine and
 // Debian do.
 func (g guest) ifupdown(ctx context.Context, c core.Communicator, links []link) error {
-	content, err := output(ctx, c, "read "+interfacesFile, core.GuestCommand{
-		Line: "test ! -e " + interfacesFile + " || cat " + interfacesFile, Sudo: true})
+	content, err := readFile(ctx, c, interfacesFile)
 	if err != nil {
 		return err
 	}
-	rest, found, err := withoutBlocks(content)
+	rest, found, err := withoutBlocks(interfacesFile, content)
 	if err != nil {
 		return err
 	}

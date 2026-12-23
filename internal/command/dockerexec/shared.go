@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/signal"
 	"slices"
 	"strconv"
@@ -192,6 +193,16 @@ func (Local) MakeRaw(r io.Reader) (func() error, error) {
 	}, nil
 }
 
+// Size returns the size of the terminal that vgo writes to.
+func (Local) Size() (columns, rows uint, ok bool) {
+	for _, f := range []*os.File{os.Stdout, os.Stderr} {
+		if w, h, err := term.GetSize(int(f.Fd())); err == nil && w > 0 && h > 0 {
+			return uint(w), uint(h), true
+		}
+	}
+	return 0, 0, false
+}
+
 // rawInput is the input of a program with a terminal. The terminal turns raw at
 // the first read, when the program is attached: what is said before that, such
 // as by the steps that create a container, keeps its line ends.
@@ -263,6 +274,9 @@ func Connect(ctx context.Context, inv *cli.Invocation, t Terminal, c core.Contai
 	s := core.Streams{Stdout: stdout, Stderr: stderr}
 	if c.TTY {
 		s.Stdout, s.Stderr = inv.Stdout, inv.Stderr
+		if sized, ok := t.(interface{ Size() (uint, uint, bool) }); ok {
+			s.Size = sized.Size
+		}
 	}
 	restore := func() error { return nil }
 	stop := func() {}

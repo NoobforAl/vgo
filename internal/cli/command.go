@@ -38,6 +38,9 @@ type Command struct {
 	Phase int
 	// Unsupported explains why the command will never be added.
 	Unsupported string
+	// Completion describes the arguments for shell completion. Nil offers none,
+	// and the command is then never asked for its options.
+	Completion *Completion
 }
 
 // Invocation is what a running command receives.
@@ -69,6 +72,9 @@ type Invocation struct {
 	PluginTypes config.PluginTypes
 
 	expanded []string // aliases expanded to reach this command
+	// describe takes the options when the help is asked for, instead of printing
+	// them.
+	describe func(*pflag.FlagSet)
 }
 
 // ErrInvalidOptions reports a command line that could not be parsed.
@@ -91,6 +97,10 @@ func (inv *Invocation) Parse(fs *pflag.FlagSet, usage string) (args []string, do
 		return nil, false, ErrInvalidOptions.With("help", help)
 	}
 	if h, _ := fs.GetBool("help"); h {
+		if inv.describe != nil {
+			inv.describe(fs)
+			return nil, true, nil
+		}
 		inv.UI.Output(help)
 		return nil, true, nil
 	}

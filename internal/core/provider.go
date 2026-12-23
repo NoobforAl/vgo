@@ -23,6 +23,7 @@ import (
 //  5. the usable provider with the highest priority, then by name.
 //
 // A provider that is not Defaultable counts only if the machine configures it.
+// One that is Costly counts as usable without being asked.
 func (e *Environment) DefaultProvider(ctx context.Context, machine string) (string, error) {
 	if name := e.opts.Platform.Getenv("VAGRANT_DEFAULT_PROVIDER"); name != "" {
 		return name, nil
@@ -43,7 +44,7 @@ func (e *Environment) DefaultProvider(ctx context.Context, machine string) (stri
 	var usable []string
 	e.mu.Lock()
 	for _, d := range candidates {
-		if e.checkUsable(ctx, d) == nil {
+		if d.Costly || e.checkUsable(ctx, d) == nil {
 			usable = append(usable, d.Name)
 		}
 	}

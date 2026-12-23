@@ -31,7 +31,7 @@ func setup(t *testing.T, programs *remote.Programs, provider string, lines ...st
 	h.Write("src/file", "x")
 	h.Runner = programs
 	m, _ := remote.Machine(t, h, provider)
-	return h, m, Options{Platform: h.Platform(), Runner: programs}
+	return h, m, Options{Platform: hostPlatform(h), Runner: programs, Home: homeOf(t, h), Scrubber: h.Scrubber}
 }
 
 func TestCheck(t *testing.T) {
@@ -47,9 +47,10 @@ func TestCheck(t *testing.T) {
 		{"no default at all", "fake", noRsync, `config.vm.synced_folder "src", "/src"`, ErrNoDefaultType},
 		{"virtualbox elsewhere", "fake", nil, `config.vm.synced_folder "src", "/src", type: "virtualbox"`, ErrUnusable},
 		{"rsync missing", "virtualbox", noRsync, `config.vm.synced_folder "src", "/src", type: "rsync"`, ErrRsyncNotFound},
-		{"nfs", "virtualbox", nil, `config.vm.synced_folder "src", "/src", type: "nfs"`, ErrUnsupported},
-		{"smb", "virtualbox", nil, `config.vm.synced_folder "src", "/src", type: "smb"`, ErrUnsupported},
-		{"only nfs allowed", "virtualbox", nil, `config.vm.allowed_synced_folder_types = [:nfs]`, ErrUnsupported},
+		{"nfs", "virtualbox", nil, `config.vm.synced_folder "src", "/src", type: "nfs"`, ErrNFSNotSupported},
+		{"smb", "virtualbox", nil, `config.vm.synced_folder "src", "/src", type: "smb"`, ErrSMBNotSupported},
+		{"only nfs allowed", "virtualbox", nil, `config.vm.allowed_synced_folder_types = [:nfs]`, ErrNFSNotSupported},
+		{"nfs that does not work, then rsync", "virtualbox", nil, `config.vm.allowed_synced_folder_types = [:nfs, :rsync]`, nil},
 		{"automount", "virtualbox", nil, `config.vm.synced_folder "src", "/src", automount: true`, ErrUnsupported},
 		{"mount options of rsync", "virtualbox", nil,
 			`config.vm.synced_folder "src", "/src", type: "rsync", mount_options: ["ro"]`, ErrUnsupported},

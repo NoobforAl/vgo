@@ -1,8 +1,9 @@
 // Package guest is what vgo can do with the operating system inside a machine.
-// It knows Alpine, Debian, Ubuntu, the Red Hat family, SUSE, Arch and Amazon
-// Linux. Any other Linux is the guest "linux", which has everything but the
-// setup of networks. Windows is reached with WinRM only, and has no setup of
-// networks, rsync or login by key. Other systems are not supported.
+// catalog.go lists the systems. A Linux that is not among them is the guest
+// "linux", which has everything but the setup of networks. The BSDs, macOS,
+// Solaris, Haiku, ESXi and OpenWrt have what Vagrant can do there; what is
+// missing is an interface of core that the guest does not implement. Windows is
+// reached with WinRM only, and has no setup of networks, rsync or login by key.
 //
 // Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
 // SPDX-License-Identifier: MIT
@@ -15,41 +16,29 @@ import (
 	"strings"
 	"time"
 
-	xssh "golang.org/x/crypto/ssh"
-
 	"github.com/NoobforAl/vgo/internal/action"
 	"github.com/NoobforAl/vgo/internal/apperr"
 	"github.com/NoobforAl/vgo/internal/communicator/ssh"
 	"github.com/NoobforAl/vgo/internal/core"
 )
 
-// The names of the guests, which are also what config.vm.guest accepts.
-const (
-	Linux  = "linux"
-	Alpine = "alpine"
-	Debian = "debian"
-	Ubuntu = "ubuntu"
-	RedHat = "redhat" // also accepted as "rhel"
-	CentOS = "centos"
-	Rocky  = "rocky"
-	Alma   = "alma"
-	Fedora = "fedora"
-	SUSE   = "suse"
-	Arch   = "arch"
-	Amazon = "amazon"
-)
-
 // The errors of the guests. Compare them with errors.Is.
 var (
 	ErrExplicitNotDetected = apperr.New("guest_explicit_not_detected",
-		"The guest %{value} of config.vm.guest is not supported yet; accepted: linux, alpine, "+
-			"debian, ubuntu, redhat (or rhel), centos, rocky, alma, fedora, suse, arch, amazon,\n"+
+		"The guest %{value} of config.vm.guest is not known; accepted: %{accepted}, "+
+			"rhel (redhat), flatcar (coreos),\n"+
 			"and windows with config.vm.communicator = \"winrm\"").
 		WithClass("Vagrant::Errors::GuestExplicitNotDetected")
+	ErrGuestEnded = apperr.New("guest_ended",
+		"The guest %{value} of config.vm.guest is not supported: %{reason}").
+		WithClass("Vagrant::Errors::GuestExplicitNotDetected")
 	ErrNotDetected = apperr.New("guest_not_detected",
-		"The guest operating system of the machine could not be detected! vgo supports Linux guests,\n"+
-			"and Windows guests with config.vm.communicator = \"winrm\".").
+		"The guest operating system of the machine could not be detected! vgo supports Linux, BSD,\n"+
+			"macOS, Solaris, Haiku and ESXi guests, and Windows guests with config.vm.communicator = \"winrm\".").
 		WithClass("Vagrant::Errors::GuestNotDetected")
+	ErrNoAnswer = apperr.New("guest_no_answer",
+		"The machine did not say within %{limit} which operating system it runs. It may have frozen.\n"+
+			"Look at its console, or restart it with \"vgo reload --force\".")
 	ErrNotWindows = apperr.New("guest_not_windows",
 		"The \"winrm\" communicator reaches Windows only, and config.vm.guest is %{value}.").
 		WithClass("Vagrant::Errors::GuestExplicitNotDetected")
@@ -81,13 +70,20 @@ var (
 		"The network of adapter %{adapter} cannot be set up: %{reason}")
 	ErrInterface = apperr.New("guest_network_interface_not_found",
 		"The guest has no single network interface with the address %{mac}: %{reason}")
+	ErrNixImport = apperr.New("guest_nixos_not_imported",
+		"The NixOS configuration in the machine does not import %{file}, so vgo cannot change the\n"+
+			"system. Add the file to \"imports\" in /etc/nixos/configuration.nix of the box.")
 	ErrNetworkUnsupported = apperr.New("guest_network_unsupported",
 		"vgo cannot set up networks in this guest: %{reason}")
 )
 
-// guest is a Linux system of one of the names above.
+// guest is a Linux system.
 type guest struct {
+	loginKeys
+
 	name string
+	// kind is the Family of the name, which decides what is done.
+	kind string
 	// The waits; tests shorten them.
 	retryDelay    time.Duration // before a mount or an ifup is tried again
 	rebootPoll    time.Duration // between asking a restarting system
@@ -107,26 +103,12 @@ var (
 	_ core.NetworkConfigurer   = networked{}
 )
 
-func newGuest(name string) core.Guest {
-	g := guest{
-		name:          name,
-		retryDelay:    5 * time.Second,
-		rebootPoll:    time.Second,
-		rebootProbe:   30 * time.Second,
-		rebootTimeout: 2 * time.Minute,
-	}
-	if name == Linux {
-		return g
-	}
-	return networked{g}
-}
-
-// Name returns one of the names above.
+// Name returns one of the names of catalog.go.
 func (g guest) Name() string { return g.name }
 
 // redHat reports whether the system is of the Red Hat family.
 func (g guest) redHat() bool {
-	switch g.name {
+	switch g.kind {
 	case RedHat, CentOS, Rocky, Alma, Fedora:
 		return true
 	}
@@ -180,6 +162,12 @@ func writeFile(path, content, mode string) []string {
 	}
 }
 
+// readFile returns a file of the guest, or "" when there is none. The path is
+// one that vgo knows, and needs no quotes.
+func readFile(ctx context.Context, c core.Communicator, path string) (string, error) {
+	return output(ctx, c, "read "+path, core.GuestCommand{Line: "test ! -e " + path + " || cat " + path, Sudo: true})
+}
+
 // quote makes s one word of a POSIX shell.
 func quote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
@@ -201,7 +189,8 @@ func pause(ctx context.Context, d time.Duration) error {
 
 // systemd reports whether systemd is the first process.
 func systemd(ctx context.Context, c core.Communicator) (bool, error) {
-	return succeeds(ctx, c, "ps -o comm= 1 | grep -q systemd", true)
+	// As sd_booted(3) asks. Small systems, such as Photon, have no ps.
+	return succeeds(ctx, c, "test -d /run/systemd/system", false)
 }
 
 // gone reports whether a command failed because the system went down under it.
@@ -212,7 +201,7 @@ func gone(err error) bool {
 // Halt asks the system to shut down.
 func (g guest) Halt(ctx context.Context, c core.Communicator) error {
 	line := "poweroff"
-	if g.name != Alpine {
+	if g.kind != Alpine && g.kind != TinyCore {
 		ok, err := systemd(ctx, c)
 		if err != nil {
 			return err
@@ -223,60 +212,14 @@ func (g guest) Halt(ctx context.Context, c core.Communicator) error {
 			line = "shutdown -h now"
 		}
 	}
-	// The system may take the connection, or the command, down with it.
+	return shutDown(ctx, c, line)
+}
+
+// shutDown runs the command that turns the system off, which may take the
+// connection, or the command itself, down with it.
+func shutDown(ctx context.Context, c core.Communicator, line string) error {
 	if err := run(ctx, c, "shut down", core.GuestCommand{Line: line, Sudo: true}); err != nil && !gone(err) {
 		return err
 	}
 	return nil
-}
-
-// keyLine checks an authorized_keys line and returns it without its line ending,
-// with the key itself in base64.
-func keyLine(publicKey string) (line, blob string, err error) {
-	line = strings.TrimRight(publicKey, "\r\n")
-	if strings.ContainsAny(line, "\r\n\x00") {
-		return "", "", ErrPublicKey.With("reason", "it has several lines")
-	}
-	key, _, _, _, err := xssh.ParseAuthorizedKey([]byte(line))
-	if err != nil {
-		return "", "", ErrPublicKey.With("reason", err.Error())
-	}
-	fields := strings.Fields(string(xssh.MarshalAuthorizedKey(key)))
-	if len(fields) < 2 {
-		return "", "", ErrPublicKey.With("reason", "it has no key")
-	}
-	return line, fields[1], nil
-}
-
-// InsertPublicKey adds the key to ~/.ssh/authorized_keys of the login user,
-// once.
-func (g guest) InsertPublicKey(ctx context.Context, c core.Communicator, publicKey string) error {
-	line, _, err := keyLine(publicKey)
-	if err != nil {
-		return err
-	}
-	q := quote(line)
-	// A file whose last line has no ending would swallow the new key.
-	script := `f=~/.ssh/authorized_keys
-mkdir -p ~/.ssh && chmod 0700 ~/.ssh &&
-{ test ! -s "$f" || test -z "$(tail -c 1 "$f")" || echo >> "$f"; } &&
-{ grep -qxF -- ` + q + ` "$f" 2>/dev/null || printf '%s\n' ` + q + ` >> "$f"; } &&
-chmod 0600 "$f"`
-	return run(ctx, c, "insert a public key", core.GuestCommand{Line: script})
-}
-
-// RemovePublicKey takes every line with the key out of
-// ~/.ssh/authorized_keys, whatever its comment.
-func (g guest) RemovePublicKey(ctx context.Context, c core.Communicator, publicKey string) error {
-	_, blob, err := keyLine(publicKey)
-	if err != nil {
-		return err
-	}
-	// grep ends with 1 when no line is left, which is fine; with more, it
-	// failed and the file must stay as it is.
-	script := `f=~/.ssh/authorized_keys
-if test -f "$f"; then
-  (umask 077; grep -vF -- ` + quote(blob) + ` "$f" > "$f.vgo-tmp"; test $? -le 1) && mv "$f.vgo-tmp" "$f" && chmod 0600 "$f"
-fi`
-	return run(ctx, c, "remove a public key", core.GuestCommand{Line: script})
 }

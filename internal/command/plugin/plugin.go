@@ -33,7 +33,7 @@ For help on any individual command run ` + "`vgo plugin <command> -h`"
 
 const (
 	listUsage   = "Usage: vgo plugin list"
-	createUsage = "Usage: vgo plugin create <name> --type command|provisioner|synced-folder [options]\n\n" +
+	createUsage = "Usage: vgo plugin create <name> --type command|provisioner|synced-folder|provider [options]\n\n" +
 		"Writes a plugin project into the directory <name>."
 	installUsage = "Usage: vgo plugin install <directory or program>\n\n" +
 		"Adds a plugin from the directory of its Go source or from a built program,\n" +
@@ -62,8 +62,8 @@ var subcommands = map[string]subcommand{
 	"uninstall": uninstall,
 }
 
-// Command returns "vgo plugin". The registry has the providers that are built
-// in, which "list" shows.
+// Command returns "vgo plugin". "list" shows the providers of the registry that
+// are built in.
 func Command(registry core.Registry, store *pluginstore.Store) cli.Command {
 	return cli.Command{
 		Name:     "plugin",
@@ -157,6 +157,9 @@ func provides(s session, p pluginstore.Plugin) []string {
 	for _, t := range p.SyncedFolders {
 		add("synced folder", "plugin-synced-folder", t)
 	}
+	for _, d := range p.Providers {
+		add("provider", "plugin-provider", d.Type)
+	}
 	return lines
 }
 
@@ -173,8 +176,12 @@ func list(_ context.Context, s session) (int, error) {
 		s.inv.UI.Warn("Warning: " + w)
 	}
 
+	added := s.store.Providers()
 	var providers []string
 	for _, d := range s.registry.Providers() {
+		if slices.ContainsFunc(added, func(p pluginstore.InstalledProvider) bool { return p.Type == d.Name }) {
+			continue // of a plugin, which is listed below
+		}
 		providers = append(providers, d.Name)
 		s.inv.UI.Machine("builtin-provider", d.Name)
 	}
@@ -200,7 +207,7 @@ func list(_ context.Context, s session) (int, error) {
 
 func create(_ context.Context, s session) (int, error) {
 	fs := pflag.NewFlagSet("plugin create", pflag.ContinueOnError)
-	kind := fs.String("type", "", "What the plugin adds: command, provisioner or synced-folder")
+	kind := fs.String("type", "", "What the plugin adds: command, provisioner, synced-folder or provider")
 	sdkPath := fs.String("sdk", "", "Build against this checkout of vgo, not the released module")
 	args, err := parse(s, fs, createUsage, 1)
 	if args == nil {

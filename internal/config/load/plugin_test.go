@@ -2,6 +2,7 @@ package load_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -85,5 +86,67 @@ end
 				t.Errorf("Resolve: %v", err)
 			}
 		})
+	}
+}
+
+func TestLoadPluginProvider(t *testing.T) {
+	want := map[string]any{"image": "a", "limits": map[string]any{"cpus": int64(2)}, "ratio": 1.5, "tags": []any{"x"}}
+	for _, tt := range []struct{ name, file, content string }{
+		{"ruby", "Vagrantfile", `Vagrant.configure("2") do |config|
+  config.vm.provider "myvm" do |p, override|
+    p.image = "a"
+    p.ratio = 1.5
+    p.limits.cpus = 2
+    p.tags = ["x"]
+    override.vm.hostname = "web"
+  end
+end
+`},
+		{"hcl", "Vagrantfile.hcl", `vm {
+  provider "myvm" {
+    image = "a"
+    ratio = 1.5
+    tags  = ["x"]
+    limits {
+      cpus = 2
+    }
+    override {
+      vm {
+        hostname = "web"
+      }
+    }
+  }
+}
+`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newProject(t)
+			p.write(tt.file, tt.content)
+			p.plugins = config.PluginTypes{Providers: []config.PluginProvider{{Name: "myvm"}}}
+			res, err := p.load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			env, err := res.Resolve("myvm")
+			if err != nil {
+				t.Fatal(err)
+			}
+			vm := &env.Machines[0].Config.VM
+			if !reflect.DeepEqual(vm.ProviderSettings, want) || vm.Hostname.V != "web" || !slices.Equal(vm.ProviderOrder, []string{"myvm"}) {
+				t.Errorf("settings %#v, hostname %q, order %q", vm.ProviderSettings, vm.Hostname.V, vm.ProviderOrder)
+			}
+			if len(env.Warnings) != 0 {
+				t.Errorf("warnings %v", env.Warnings)
+			}
+		})
+	}
+}
+
+func TestPluginProviderTakesSettingsOnly(t *testing.T) {
+	p := newProject(t)
+	p.write("Vagrantfile", "Vagrant.configure(\"2\") do |config|\n  config.vm.provider \"myvm\" do |p|\n    p.customize [\"x\"]\n  end\nend\n")
+	p.plugins = config.PluginTypes{Providers: []config.PluginProvider{{Name: "myvm"}}}
+	if _, err := p.load(); err == nil || !strings.Contains(err.Error(), "settings only") {
+		t.Errorf("got %v", err)
 	}
 }

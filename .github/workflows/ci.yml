@@ -59,3 +59,21 @@ jobs:
           check-latest: true
       - run: make release-snapshot
       - run: make smoke
+
+  # Builds the Windows installers, then installs, upgrades and uninstalls the
+  # one for amd64. Nothing is signed or published.
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # GoReleaser reads the tags for the version.
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          # The newest patch release: older ones have known vulnerabilities.
+          check-latest: true
+      - run: make release-snapshot
+      - run: make installer
+      - run: make smoke-installer INSTALL=1

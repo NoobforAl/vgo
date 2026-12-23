@@ -533,7 +533,7 @@ Docker, where vgo differs from Vagrant:
   `package`.
 - `docker-exec` and `docker-run` pass on the status of the program, and exit 1 if
   it ran on no machine. A machine of another provider is skipped. A terminal in
-  the container is not resized.
+  the container gets the size of the window and follows it (2026-12-23).
 - `docker-run` holds the lock of the machine while the program runs.
 
 Hyper-V, where vgo differs from Vagrant:
@@ -545,8 +545,7 @@ Hyper-V, where vgo differs from Vagrant:
   network connections, Fibre Channel and graphics adapters of the box machine,
   and refuses physical or differencing disks, disks outside the box and assigned
   devices.
-- Synced folders are `rsync` only; SMB is not implemented and vgo asks for no
-  password. `package` is not supported.
+- Synced folders are `rsync` or, if asked for, `smb` (ADR-048). `package` is not supported.
 - Values from a project reach PowerShell as JSON on standard input, never as
   script text.
 - Limit: a `.vmcx` that names a network share may make Windows contact it while
@@ -575,7 +574,7 @@ Decision:
   vgo starts a plugin only when something of it is used.
 - A plugin can add commands, provisioners and synced folder types. It cannot
   replace anything built in, nor take a type name of Vagrant that vgo does not
-  run yet, such as `ansible` or `nfs`. Provider plugins are not part of this.
+  run yet, such as `ansible` or `nfs`. Provider plugins came later (ADR-047).
 - A plugin synced folder is used only when the folder names its `type`.
 - vgo calls no clean-up of a plugin yet, so the interfaces have no method for it.
 - Plugin provisioners, plugin folder types and `<type>__` options in the
@@ -894,6 +893,566 @@ RDP and remoting have never run.
 Consequences: a Windows box that works with Vagrant may still fail; expect
 fixes at the first real run. NTLM brings Kerberos modules into the binary,
 which vgo does not use.
+
+## ADR-043 Windows installer (Accepted)
+
+Context: a release had only a zip for Windows. The user had to unpack it, choose
+a folder and change `PATH` by hand.
+
+Decision: an MSI for amd64 and one for arm64, built by `make installer` from the
+zip files GoReleaser left in `dist/`, so both ship the same bytes. The source is
+`tools/installer/vgo.wxs`; the program around it is `tools/installer`.
+
+What it does:
+
+- Installs for the current user only, into `%LocalAppData%\Programs\vgo`, without
+  administrator rights. `ALLUSERS` is refused. A per-machine install was left
+  out: it needs a second set of rules for the folder, `PATH` and upgrades, and
+  Windows cannot upgrade between a per-user and a per-machine install.
+- Installs `vgo.exe`, `LICENSE`, `LICENSE.vagrant`, `NOTICE` and `licenses\`.
+- Adds the folder at the end of the user's `Path`, and removes that entry on
+  uninstall.
+- The folder is fixed. A property to change it would be lost at the next upgrade.
+- Upgrade: a fixed UpgradeCode, `7C0F7A0B-5B0E-4E0C-9D53-3F1A8C2E6D41`, which must
+  never change and is the same for both processors. The old version is removed
+  first, in the same transaction, so a failed upgrade should bring it back
+  (Windows Installer does this; not tested).
+- A downgrade is refused with a message.
+- The folder belongs to the installer: an upgrade also replaces files the user
+  edited there (`REINSTALLMODE=amus`), so that none gets lost.
+- One entry in Installed Apps. On Windows 11 it is kept in the list of the
+  computer (`HKLM`) although the install is per user; Windows does this itself.
+- Uninstall does not touch `~/.vgo.d` (boxes, plugins, machine records).
+- No custom programs run during the install, and no window asks questions.
+- A running vgo is not stopped by an upgrade (`MSIRESTARTMANAGERCONTROL` is
+  `DisableShutdown`). Not tested.
+
+Versions: Windows Installer compares `x.y.z` numbers only, at most
+255.255.65535. Everything after them is cut off for that purpose:
+`0.0.1-snapshot+584d930` becomes `0.0.1`. The full version is shown in the
+comments of the entry in Installed Apps, and `vgo version` prints it. So all
+builds of one `x.y.z` (snapshots, `-rc.1`, the release) replace each other, in
+any order: installing `1.0.0-rc.1` over `1.0.0` is not refused.
+
+Tool: WiX 5.0.2, pinned as a local .NET tool (facts from the projects' own
+pages, 2026-12-23):
+
+| Tool | Terms | Support | Result |
+|---|---|---|---|
+| WiX 5.0.2 (2024-10) | MS-RL, no fee | Security fixes ended 2026-02-05 | **Chosen** |
+| WiX 6.0.2 | MS-RL source; the released binaries fall under the maintenance fee (terms v1.0) | Security fixes until 2027-02-05 | No |
+| WiX 7.0.1 (2026-10) | As 6, terms v1.1: a fee of US$10 a month or more for revenue-generating use from US$10,000 a year. **Every** user must accept an agreement before it builds | Until 2028-02-05 | The next step, see below |
+| Inno Setup | Own free licence; commercial users are asked to buy one | Active | Makes a setup `.exe`, not an MSI |
+| NSIS 3.13 (2026-09) | zlib and others | Active | Makes an `.exe`; `PATH`, upgrade and uninstall are scripts we would write |
+| msitools 0.106 (`wixl`) | LGPL/GPL | Active | Runs on Linux, but knows only part of the WiX language and has no Windows checks |
+| GoReleaser `msi` | Paid edition only | Active | No |
+
+An MSI was chosen because Windows itself then does the install, the upgrade, the
+roll back and the `Path` entry, and because company tools and winget know it.
+
+WiX 5 is out of support, which is a real drawback. It is accepted because WiX
+runs only while building, reads only our own files, and puts none of its own code
+into the MSI (no extensions, no custom actions). The WiX repositories list no
+published advisory for version 5 (the last ones were fixed in 4.0.5). WiX 7 is
+the better choice as soon as the owner of the project reads and accepts its
+agreement; an agent cannot accept it for them. A project without revenue owes no
+fee. The change is then: the version in `.config/dotnet-tools.json`, `-acceptEula
+wix7` in `build.go`, and a new test run; 7 was not tried here.
+
+WiX 5 was made for .NET 6. `tools/installer` starts it on the newest .NET present
+(tested with .NET 11.0.1).
+
+Windows Installer's own checks (ICE) run on every build and must pass, except
+ICE38, ICE64 and ICE91, which are about roaming profiles (LocalAppData does not
+roam) and ICE61, which warns that a version may replace itself.
+
+Checksums: `make installer` adds the MSI files to `dist/checksums.txt`.
+`make release-snapshot` empties `dist/`, so run it first.
+
+Signing: there is no certificate, so nothing is signed. Effects: SmartScreen
+shows "Windows protected your PC" for a downloaded file, and Smart App Control,
+where it is on, may block it with no way around. A checksum shows an
+intact download, not who made it. When there is a certificate: sign `vgo.exe` in a
+GoReleaser build hook, before it is archived, and the MSI in `buildAll`
+(`tools/installer/build.go`) after `validateMSI` and before `addChecksums`.
+
+winget: `make winget-manifests URL=https://...` writes the three manifest files
+into `dist/winget/`. It refuses a snapshot, and downloads each MSI from its final
+address and compares it with the one in `dist/`, so it works only after a release
+was published. Nothing is sent to winget. The package name would be
+`NoobforAl.vgo`.
+
+Differences from Vagrant: Vagrant's Windows installer is per machine and brings
+its own Ruby. This one is per user and holds one program.
+
+Limits:
+
+- Building and testing need Windows.
+- Windows policies (`DisableMSI`, `DisableUserInstalls`) can forbid it; use the zip.
+- If the folder was on the user's `Path` before the install, uninstall removes
+  that entry too.
+- Two builds of the same version are not byte for byte the same: WiX makes a new
+  ProductCode each time.
+
+## ADR-044: Completion asks vgo (accepted)
+
+**Context.** The completion scripts were made from the command table and knew
+only commands and the global options. Subcommands, their options and names from
+the project were missing. Names cannot be in a script: they change with the
+directory.
+
+**Decision.**
+
+- *The script is a thin shim.* On Tab each shell runs
+  `vgo autocomplete complete <shell> ...`, a helper that the help does not list,
+  and offers what it prints. Reading the command line is thus written once, in
+  Go, and not four times in shell languages. The helper takes about as long as
+  `vgo --version`.
+- *One source.* `internal/cli/completion.go` describes the commands of the table:
+  subcommands, what each argument is, and which options have known values. The
+  options themselves are not written there. vgo asks the command: it runs it with
+  `-h`, and `Invocation.Parse` hands over the options instead of printing the
+  help. A test in `cmd/vgo` checks that the description fits the commands.
+- *Plugins.* A command of a plugin is offered by name. It has no description and
+  is never run or asked, so no plugin starts. `vgo plugin uninstall` completes
+  names from the install records.
+- *It only reads.* Machine and push names come from the project files, which vgo
+  parses and never runs; box names from the box directory. No program, provider,
+  plugin or network is used. A missing or broken project gives an empty answer,
+  no message and status 0. After 2 seconds the helper gives up.
+- *Names are untrusted.* The answer is read as data, never evaluated, and each
+  shell quotes the word for its command line: `printf %q` in bash, `compadd` in
+  zsh, fish itself, and `EscapeSingleQuotedStringContent` in PowerShell. Names
+  with control or invisible characters, names that start with `-` and names that
+  hold a secret of the project are not offered.
+- *Which vgo runs.* Always the one on the `PATH`. Tab after `./vgo` does not run
+  a program of the project directory.
+
+**Differences from Vagrant.** Vagrant's scripts have fixed lists and read machine
+names with `grep` from the Vagrantfile or from `.vagrant`. zsh, fish and
+PowerShell offer more here than there.
+
+**Limits.**
+
+- Snapshot names are not completed: only the program of the provider knows them.
+  `snapshot restore`, `delete` and `save` complete the machine.
+- IDs from `global-status`, download IDs, box versions for `--box-version`,
+  provisioner names and the options of plugin commands are not completed.
+- If the user has set `VAGRANT_LOG_FILE`, Tab adds lines to that log, as every
+  run of vgo does.
+- fish: a name that starts with `~` is not offered, because fish would expand it.
+- bash: inside open quotes a name that needs more quoting is not offered.
+- bash 3.2 (macOS) offers file names where a name is wanted but none fits.
+  PowerShell does so everywhere.
+
+## ADR-045 Chef, Puppet, Salt and CFEngine provisioners (Accepted)
+
+Context: Phase 9 asks for the last provisioners of Vagrant: `chef_solo`,
+`chef_zero`, `chef_client`, `chef_apply`, `puppet`, `puppet_server`, `salt`,
+`cfengine` and `container`. Since Vagrant wrote them, some vendors changed how
+their packages are given out (checked on 2026-12-22):
+
+| Vendor | Then | Now |
+|---|---|---|
+| Chef | The installer gives packages to everybody | The installer and its version list answer, but the packages need a licence ID (HTTP 402 without). Chef 15 and later also asks to accept a licence |
+| Cinc | - | The free build of Chef, from the same kind of installer |
+| Puppet | Packages for everybody | The public repositories have old releases only. OpenVox is the free build. Debian has its own `puppet-agent` |
+| Salt | `bootstrap.saltproject.io` | The script and its SHA-256 are in the GitHub releases of `salt-bootstrap` |
+| CFEngine | `cfengine.com/pub` | Leads to an Amazon S3 address, which the vendor documents. `apt-key` is gone |
+
+Decision:
+
+- All of them run inside a Linux machine. The code is in `internal/config` and
+  `internal/provision`. The settings are typed, in both formats; an unknown or
+  impossible one is an error with its place, before anything is made.
+- **Folders** (cookbooks, roles, data bags, nodes, environments, manifests,
+  modules) become normal synced folders, so they work with every provider and
+  every folder type. When one is not in the machine, the error says to run
+  `vgo reload`.
+- **Files** go to a directory that only the login user can enter, and from there
+  to their place, where they belong to root. Keys, the JSON of Chef and the
+  configuration have mode 0600. The validation key, the data bag secret, the keys
+  of Puppet and of Salt are removed after the run, also when it fails or is
+  interrupted.
+- **Secrets in the output**: the lines of a key file, `license_id` and the proxy
+  passwords are always masked. The new setting `sensitive` also masks the JSON,
+  facts, variables and pillar, as it does for Ansible.
+- **Arguments**: a string is split into words like a shell does, and every word is
+  quoted. Shell syntax such as `$(...)`, `|` or `;` is an error.
+- **A box** may use these provisioners only when no setting names something of the
+  computer. Otherwise the provisioner is left out with a warning (ADR-034).
+- **Windows machines** (WinRM) are refused. There is no Windows box to test with,
+  and Vagrant itself has no `puppet_server` or `cfengine` there.
+- **`container`** is refused. Vagrant accepts the name, and then does nothing: it
+  is only the base of `docker` and `podman`.
+
+Chef:
+
+- With `product = "chef"` and no licence ID, vgo does not start a download that
+  must fail. It says what is needed: `license_id`, or `product = "cinc"`.
+- vgo never accepts the Chef licence for the user. The error says how to do it.
+- The certificate of the server is checked. Vagrant turns that off for
+  `chef_client`. `custom_config_path` can turn it off again.
+- `delete_node` and `delete_client` are errors when true: they need `knife`, which
+  is no longer installed with the client.
+- `binary_path` and `binary_env` also work for `chef_apply`; Vagrant ignores them.
+- More than one directory in `environments_path` is an error. Chef reads one.
+
+Puppet:
+
+- As in Vagrant, Puppet is not installed. The error names the packages. It is also
+  found in `/opt/puppetlabs/bin` when that is not in the `PATH`.
+- `structured_facts` go to the directory that the Facter of the machine reads.
+  On Debian's own package that is not the one Vagrant writes to, so there Vagrant's
+  facts are silently lost.
+
+Salt:
+
+- The bootstrap script is downloaded on the computer and compared with the
+  published SHA-256, then copied to the machine. `bootstrap_script` replaces it.
+- `run_overstate` is an error when true: Salt has had no `state.over` since 2015.
+- The keys are in a new directory for each run, below `temp_config_dir`.
+- The `salt` command ends with status 0 when it reaches no master, so Vagrant takes
+  that for a success. vgo waits until a minion answers its master before
+  `run_highstate`, and it is an error when none does or the master does not run.
+- `minion_id` and `master_id` are also set when Salt is there already.
+
+CFEngine:
+
+- A `run_file` is checked with `cf-promises` first. With a file that it cannot
+  read, `cf-agent` runs another policy and ends with status 0.
+- `masterfiles/failsafe.cf` runs only when it is there; newer versions have it
+  built in.
+
+Limits:
+
+- `cf-agent` ends with status 0 when a promise is not kept, so vgo cannot see it.
+  Vagrant cannot either. The output shows it.
+- Chef and CFEngine install on Debian, Ubuntu, RHEL, CentOS, Rocky, Alma, Fedora,
+  Amazon Linux and SUSE. On others, install them first with a shell provisioner.
+- `synced_folder_type = "nfs"` and the like follow the provider's own limits.
+
+## ADR-046 More guest systems
+
+Context: Phase 6 asks for the BSD and rarer Linux guests, Phase 11 for the
+macOS guest.
+
+Decision:
+
+- `internal/guest/catalog.go` lists every guest. A guest implements only the
+  interfaces of `core` for what it can do; a provider that asks for more says
+  the guest is not supported for it.
+- What works, by guest ("all Linux" is hostname, networks, VirtualBox folders,
+  rsync, keys, halt and reboot):
+
+| Guest | Can do |
+|---|---|
+| `alt`, `coreos` (Flatcar), `elementary`, `gentoo`, `kali`, `mint`, `nixos`, `photon`, `pld`, `slackware`, `tinycore`, `trisquel` | All Linux |
+| `freebsd`, `dragonflybsd` | Hostname, networks, VirtualBox folders, rsync, keys, halt |
+| `openbsd`, `netbsd`, `darwin` | Hostname, networks, rsync, keys, halt |
+| `solaris`, `solaris11`, `omnios`, `smartos` | Hostname, networks, VirtualBox folders, rsync, keys, halt |
+| `openwrt`, `haiku` | Hostname, rsync, keys, halt |
+| `esxi` | Hostname, networks, keys, halt |
+| `bsd` (any other BSD) | Keys, halt |
+
+- Vagrant has no reboot outside Linux and Windows, so `reboot: true` is refused
+  there.
+- Left out, with an error that says why: `atomic` (Project Atomic ended) and
+  `funtoo` (Funtoo ended). A Funtoo machine is detected as `linux`, because the
+  settings of Gentoo would do nothing in it. Void Linux is `linux`: Vagrant has
+  no Void guest.
+- `guest.Family` names the system another one is made from, so that the Docker,
+  Podman and Ansible provisioners install on Kali as on Debian, and on Mint,
+  elementary and Trisquel as on Ubuntu.
+
+Differences from Vagrant:
+
+- An interface is found by its hardware address, not by counting. Only Solaris
+  10 is still counted (`e1000g` and the number of the adapter).
+- FreeBSD, DragonFly, OpenBSD and Slackware: vgo fails when a static address did not come
+  up. Vagrant ignores the result.
+- BSD and macOS get the hostname at 127.0.0.1 in `/etc/hosts`. Vagrant writes
+  127.0.1.1, where only Linux answers.
+- A missing `hostname=` line in `rc.conf` is added; Vagrant changes one only.
+- NixOS: Vagrant writes `vagrant-hostname.nix` and `vagrant-network.nix` and
+  stops, so nothing changes. vgo runs `nixos-rebuild switch` too, which takes a
+  while, and refuses when `/etc/nixos` does not import the file.
+- Photon uses systemd-networkd, not `ifconfig`, which it no longer has.
+- Slackware: Vagrant writes the address as the netmask, and `/etc/hostname`,
+  which Slackware does not read. vgo writes the netmask and `/etc/HOSTNAME`.
+- Gentoo: always named by the first label, and `net.DEVICE` is added to the
+  default runlevel.
+- Solaris 11 and OmniOS use `ipadm`; DHCP is DHCP (Vagrant asks for `addrconf`,
+  which is IPv6).
+- OpenBSD and NetBSD install rsync over HTTPS, from the server the system is
+  set up with if there is one.
+- FreeBSD: Ansible is installed as the newest `py3*-ansible`; the `py37-ansible`
+  of Vagrant is gone.
+- systemd is recognised by `/run/systemd/system`, not with `ps`, which small
+  systems do not have. This is for all Linux guests.
+- `config.solaris`, `config.solaris11` and `config.smartos` stay errors. Use
+  `config.ssh.sudo_command` for another way to become the superuser. SmartOS
+  always uses `pfexec`.
+
+Other parts that assumed Linux:
+
+- `upload` and `download` ran their line in the login shell of the user, which
+  may be the csh of a BSD. The line now goes through `sh -c`.
+- `core.RsyncRemote` is new: OpenWrt and Haiku have no sudo, so rsync runs as
+  `rsync -zz` there and the owner of the files is left alone, as in Vagrant.
+
+Limits:
+
+- `config.ssh.shell` is `bash -l`, as in Vagrant. A machine without bash needs
+  `config.ssh.shell = "sh"`.
+- No static IPv6 on NetBSD, Solaris, ESXi, Slackware, Tiny Core and ALT's etcnet:
+  Vagrant has no settings for it. It is refused before anything is changed.
+- VirtualBox folders on OpenBSD, NetBSD and macOS are refused, as in Vagrant.
+
+## ADR-047: Provider plugins (accepted)
+
+**Context.** ADR-037 gave plugins commands, provisioners and synced folders.
+Providers were left out until vgo had more than one of its own.
+
+**Decision.**
+
+- *The plugin answers for one machine, vgo does the rest.* A provider has eight
+  methods: `Usable`, `Check`, `State`, `Create`, `Start`, `Halt`, `Destroy` and
+  `SSHInfo`. Suspend, snapshots and forwarded ports are optional interfaces.
+  Boxes, locks, the machine ID, the wait for SSH, the key, the hostname, rsync
+  folders, provisioners and triggers stay in vgo (`internal/provider/external`).
+- *Protocol 3, and 2 still works.* Only new calls were added. A plugin says 3
+  only if it has a provider, so older plugins need no new build, and an older vgo
+  refuses a provider plugin with a clear message instead of hiding a part of it.
+  Protocol 1 and older are refused.
+- *Nothing is started to find out.* The install record says which providers there
+  are, which boxes they take and what they can do. A plugin starts when a machine
+  of its provider is used. To choose the default provider vgo does not ask it: if
+  the project names a plugin provider, it counts as usable, and an error comes
+  when the machine is used.
+- *Only the user chooses.* A plugin provider is the default only if the project
+  or the user's own Vagrantfile names it. In the Vagrantfile of a box, its block
+  and its overrides are ignored, with a warning.
+- *Names.* A plugin cannot take `virtualbox`, `docker` or `hyperv`, nor the names
+  Vagrant knows: `libvirt`, `vmware_desktop`, `vmware_fusion`,
+  `vmware_workstation`, `parallels`.
+- *Settings.* `provider "name" { }` takes settings and tables in both formats,
+  not calls. The plugin judges them in `Check`, before anything is made.
+- *Boxes.* A provider names the box formats it takes. vgo then requires a box,
+  installs it and gives `Create` its directory. A provider without formats needs
+  no box, as with Docker; a `vm.box` is then ignored with a warning.
+- *The ID comes first.* The plugin gives the ID with `Created`, during `Create`.
+  If `up` fails after that, vgo calls `Destroy`, and forgets the machine only
+  when `State` says it is gone. Otherwise the ID stays, for `vgo destroy`.
+- *Crash and hang.* Each machine has its own plugin process. A question may take
+  1 minute, and work 30 minutes without a word from the plugin. After a crash, a
+  time-out or Ctrl-C vgo ends a process that does not stop, then asks a new one
+  what there is. A failed call is not repeated.
+
+**Differences from Vagrant.** Vagrant providers are Ruby classes that build their
+own action chains. Here the chain is fixed. `package` is not supported. Halt is
+the work of the plugin, because what it runs may be a computer that must not be
+switched off; `graceful_halt_timeout` therefore has no effect, with a warning.
+
+**Refused before anything is made.** Private and public networks, disks,
+cloud-init, `base_address`, `box_download_options`, every communicator but SSH,
+and forwarded ports if the plugin does not forward them.
+
+**Limits.**
+
+- Machines of one plugin provider start one after another.
+- vgo does not check memory, CPUs or disk space for them (ADR-028, ADR-038).
+- `vgo validate` does not ask the plugin about its settings. Like Docker, a
+  provider without boxes needs `VAGRANT_DEFAULT_PROVIDER` for `vgo validate`.
+- If a plugin breaks in `Create` before it gives an ID, vgo cannot find what is
+  left. It says so.
+- After a plugin is uninstalled, vgo cannot reach its machines until it is
+  installed again.
+- An unprivileged container may not change its hostname, so `vm.hostname` fails
+  there after the boot.
+- A command that uses a machine starts the plugin and asks `Usable` each time.
+
+## ADR-048: NFS and SMB synced folders
+
+**Status:** accepted. Extends ADR-034 (a box is untrusted).
+
+**Context.** Both types change the computer, not only the machine: NFS adds
+lines to `/etc/exports`, SMB adds a share and gives a password to the machine.
+
+**General decisions**
+
+- `nfs` and `smb` are used only when a folder names them, or when the user's own
+  `allowed_synced_folder_types` does. The defaults stay `virtualbox`, then
+  `rsync`, also with Hyper-V.
+- What a machine left on the computer is taken away before the machine is
+  deleted. If that fails, for example without administrator rights, `destroy`
+  stops and the machine stays, so that nothing is forgotten.
+- A box may name these types only for directories inside the project; links are
+  followed first. A box may not set the mapping of users, export options, the
+  name of a share, its address or credentials, nor
+  `allowed_synced_folder_types` with one of these types. vgo warns and ignores
+  such a setting.
+- Windows guests cannot use either type.
+
+**NFS**
+
+- Linux and macOS hosts. On Windows it is refused with a reason.
+- Each machine has a block in `/etc/exports` between `# VGO-BEGIN: <user>
+  <state directory> <machine ID>` and `# VGO-END:`. The markers are not
+  Vagrant's, so neither program removes the blocks of the other. A block without
+  an end stops vgo; it then changes nothing.
+- vgo shows the lines and the command before it uses `sudo`. The text reaches
+  `sudo tee` on its input. When nothing changed, sudo is not used.
+- vgo looks whether the server runs after it started it: some start scripts report
+  success without a server.
+- When the server does not take the exports, the old file is put back.
+- vgo adds `retry=0` to the mount and tries four times itself. `mount.nfs` alone
+  would try for two minutes each time.
+- Blocks of the same user and state directory whose machine is gone are removed.
+  If one project of the machine index cannot be read, none is removed.
+- On Linux every byte of a path other than letters, digits and `/._-` is written
+  as an octal number, and each option and address is checked, so nothing in a
+  project can add an option or a line. macOS has no such escape: a path with a
+  quote, a backslash or a control character is refused.
+- The machine needs a network where the computer has an address too. The provider
+  tells both addresses (`core.NFSProvider`); VirtualBox does so for host-only
+  networks. An address from DHCP comes from the guest additions, so it is taken
+  only when it is in that network.
+
+**SMB**
+
+- Windows and macOS hosts, as with Vagrant.
+- Windows lets only an administrator make shares. vgo checks this before the
+  machine is made. A later `up` without these rights uses the shares that are
+  there.
+- The share is named `vgo-<machine>-<folder>` or by `smb_id`. The shares made
+  are recorded, and only those are removed, and only while they still have the
+  mark (Windows) or the path (macOS) vgo gave them. A share of somebody else
+  for the same directory is used and never changed.
+- Name and password come from the settings or a question without echo. They are
+  kept in memory as a secret, are hidden in messages and logs, and are not in the
+  state directory or on a command line. In the machine they are in a file of mode
+  0600 in `/etc` that is removed when the mount ends, also when it fails.
+
+**Differences from Vagrant**
+
+| Vagrant | vgo |
+|---|---|
+| NFS uses UDP by default | TCP by default, because new Linux kernels have no NFS over UDP. `nfs_udp: true` asks for it, and is refused with version 4 |
+| A directory of root maps the machine to root | Refused unless vgo runs as root or `map_uid` is set |
+| The share is open to Everyone | Only to the account given |
+| SMB version 2.0 | 3.0; set `mount_options: ["vers=2.0"]` for old guests |
+| Password in the machine for the time of the mount | The same. The question says so |
+| Prunes the exports of every unknown machine | Only its own, see above |
+
+**Limits**
+
+- NFS works with the VirtualBox provider only. Another provider has to implement
+  `core.NFSProvider`.
+- The machine knows the password while it mounts. An account made only for this
+  is safer.
+- Shares and exports of a machine that was deleted outside of vgo: the exports go
+  with the next machine that uses NFS, the shares stay.
+
+- NFS 4 finds a directory from the root of the computer, so the root file system
+  must be one that can be exported. This is a rule of NFS 4, not of vgo.
+
+ADR-049 was kept free for WinSSH, which is not built (ADR-042).
+
+## ADR-050 libvirt provider (Proposed)
+
+Context: Vagrant has no libvirt provider in its core, so there is nothing to
+port. The community plugin vagrant-libvirt (MIT) shows which boxes and which
+setting names people have. No code was taken from it.
+
+### How vgo talks to libvirt
+
+Decision: vgo runs `virsh` through `process.Runner`. DEPENDENCIES.md had
+suggested `digitalocean/go-libvirt`.
+
+- Everyone who uses libvirt has `virsh`. It adds no module and no licence.
+- Its errors are the ones people find on the web, and vgo shows them.
+- A test replaces the runner, as with VirtualBox and Hyper-V.
+- `libvirt.org/go/libvirt` needs CGO, which the release builds turn off.
+
+Rules for each call: no shell; every value is written as `--name=value`, so it
+cannot be read as an option; XML is made by `encoding/xml` and goes in over
+standard input; the language is C; `virsh` has no terminal, so it cannot stop to
+ask for a password. Whether something exists is found by listing it, never by
+reading an error text.
+
+### Where it works
+
+Linux on amd64, with the system libvirt of this computer (`qemu:///system`).
+Another computer and the session of a user are refused: vgo reaches a machine by
+an address that only this computer has, and a session has no such network.
+Priority 3: below VirtualBox (6), Docker (5) and Hyper-V (4).
+
+### Boxes
+
+A box is untrusted, and QEMU opens its disk with more rights than it deserves.
+
+- Both forms work: `box.img`, and a `disks` list. A disk path must be the plain
+  name of an ordinary file in the box. Only qcow2, only amd64, at most 4 disks.
+- vgo reads the qcow2 header itself, before any program opens the file, and
+  refuses a backing file, an external data file, encryption and unknown features.
+  `qemu-img info` cannot do this safely: some versions open the file that a
+  crafted image names (CVE-2024-4467). This is about 40 lines.
+  `lima-vm/go-qcow2reader` reads whole images, which vgo does not need.
+- A box may set memory, cpus, machine_type, cpu_mode, disk_bus and
+  nic_model_type. Everything else in its libvirt block is left out with one
+  warning. Raw XML does not exist in vgo at all.
+
+### Storage
+
+The disk of a box is copied once into the storage pool, read only (0444). Each
+machine has its own qcow2 volume on top. The copy goes with the last machine that
+needs it: only when no volume of an active pool is based on it and no other
+machine opens it. In doubt it stays, and vgo says so. vgo does not make the
+storage pool; without one it says how to make it.
+
+### What belongs to vgo
+
+Machines and networks carry the ID of the vgo home and their own UUID in their
+libvirt metadata. vgo checks both before it changes or removes one. Volumes have
+no metadata: those of a machine have its random UUID in their name, and those of
+boxes are listed in `<home>/libvirt`. A record is written before anything is made,
+so the next `up` cleans up after one that was killed. One lock per home guards
+the shared parts.
+
+### Networks
+
+- One NAT network per home for all its machines, on the first free
+  192.168.130-199.0/24. vgo and the machine talk over it. Its DHCP leases give the
+  address.
+- `private_network` makes an isolated network, which the machines with the same
+  subnet share. An active network of the user with that subnet is used as it is
+  and never changed.
+- Networks go with the last machine that needs them.
+
+### Lifecycle
+
+- The machine is defined again from the configuration at every boot, so changes
+  made with `virsh edit` are lost.
+- `suspend` saves to disk (managed save). vagrant-libvirt pauses by default, which
+  a restart of the computer would lose.
+- Snapshots are internal qcow2 snapshots. QEMU takes only letters, digits, `-`,
+  `_` and `.` in the name for a running machine, so vgo asks for that always.
+- There is no graphics device: a VNC server would be open to every user of the
+  computer. `virsh console` works.
+
+### Differences from vagrant-libvirt
+
+- Settings vgo does not know are errors, not ignored, but only when the libvirt
+  provider is used. Old Vagrantfiles used with VirtualBox keep working. Ruby code
+  in such a block that vgo cannot read counts in the same way.
+- Default folder type is rsync; no NFS, 9p or virtiofs.
+- No `package`, forwarded ports, public networks, extra disks, cloud-init, UEFI,
+  other architectures, remote hosts, or `libvirt__*` network options. Each is
+  refused before anything is created.
+
+Limit: if the user removes the machine with `virsh undefine`, vgo sees no machine
+any more, and its disk volume stays in the pool.
 
 ## Open questions
 

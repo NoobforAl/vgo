@@ -228,14 +228,23 @@ func (d *Driver) Delete(ctx context.Context, uuid string) error {
 	return err
 }
 
-// GuestAdditionsVersion returns the version of the guest additions, or "" when
-// none is reported.
-func (d *Driver) GuestAdditionsVersion(ctx context.Context, uuid string) (string, error) {
-	out, err := d.retry(ctx, "guestproperty", "get", uuid, "/VirtualBox/GuestAdd/Version")
+// GuestProperty returns what the guest additions say under a name, or "".
+func (d *Driver) GuestProperty(ctx context.Context, uuid, name string) (string, error) {
+	out, err := d.retry(ctx, "guestproperty", "get", uuid, name)
 	if err != nil {
 		return "", err
 	}
-	if version := parseGuestProperty(out); version != "" {
+	return parseGuestProperty(out), nil
+}
+
+// GuestAdditionsVersion returns the version of the guest additions, or "" when
+// none is reported.
+func (d *Driver) GuestAdditionsVersion(ctx context.Context, uuid string) (string, error) {
+	version, err := d.GuestProperty(ctx, uuid, "/VirtualBox/GuestAdd/Version")
+	if err != nil {
+		return "", err
+	}
+	if version != "" {
 		version, _, _ = strings.Cut(version, "_")
 		return version, nil
 	}

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows installer of vgo, built by "make installer" (tools/installer).
+  The reasons behind it are in docs/DECISIONS.md, ADR-043.
+
+  Variables: Version (x.y.z), FullVersion (as "vgo version" prints it) and
+  Payload (the unpacked release archive for this processor).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- UpgradeCode must never change, or an upgrade would install a second vgo.
+       It is the same for amd64 and arm64. -->
+  <Package Name="vgo" Manufacturer="NoobforAl" Version="$(var.Version)"
+           UpgradeCode="7C0F7A0B-5B0E-4E0C-9D53-3F1A8C2E6D41"
+           Scope="perUser" Compressed="yes">
+    <SummaryInformation Description="vgo $(var.FullVersion)" />
+
+    <!-- The old version is removed first, in the same transaction: if the new
+         one fails, the old one comes back. Snapshots share x.y.z, so the same
+         number replaces too. -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of vgo is already installed. Uninstall it first to go back to $(var.FullVersion)." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Launch Condition="NOT ALLUSERS OR Installed"
+            Message="This installer is for the current user only. Run it without ALLUSERS." />
+
+    <!-- Never stop a running vgo to replace its program file. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="DisableShutdown" />
+
+    <!-- Write every file, also over one the user edited. By default Windows
+         Installer decides to keep an edited file before the old version, and
+         that file with it, is removed. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+
+    <!-- What Installed Apps shows. -->
+    <Property Id="ARPCOMMENTS" Value="vgo $(var.FullVersion)" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[InstallFolder]" After="CostFinalize" Sequence="execute" />
+
+    <!-- The name is not in capitals, so the folder cannot be changed on the
+         command line: an upgrade would not know about the change. -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Name="Programs">
+        <Directory Id="InstallFolder" Name="vgo" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <Component Directory="InstallFolder">
+        <File Id="vgo.exe" Source="$(var.Payload)\vgo.exe" KeyPath="yes" />
+        <Environment Id="UserPath" Name="Path" Value="[InstallFolder]" Action="set" Part="last"
+                     System="no" Permanent="no" Separator=";" />
+      </Component>
+      <!-- LICENSE, LICENSE.vagrant, NOTICE and licenses\, one component each. -->
+      <Files Directory="InstallFolder" Include="$(var.Payload)\**">
+        <Exclude Files="$(var.Payload)\vgo.exe" />
+      </Files>
+    </Feature>
+  </Package>
+</Wix>

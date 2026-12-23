@@ -128,9 +128,10 @@ func warnIgnored(m core.MachineContext) {
 	}
 }
 
-const folderHint = "Hyper-V has no shared folders of its own, and vgo does not implement SMB.\n" +
-	"Use type: \"rsync\" (rsync must be installed on this computer), or turn the\n" +
-	"folder off, for the one of the project with:\n\n" +
+const folderHint = "Hyper-V has no shared folders of its own. Use type: \"rsync\"\n" +
+	"(rsync must be installed on this computer) or type: \"smb\" (vgo must run as an\n" +
+	"administrator, and the machine logs in to this computer), or turn the folder off,\n" +
+	"for the one of the project with:\n\n" +
 	"  config.vm.synced_folder \".\", \"/vagrant\", disabled: true"
 
 // view is a machine with another configuration.

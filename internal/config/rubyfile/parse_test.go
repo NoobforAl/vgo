@@ -177,8 +177,8 @@ func TestParse(t *testing.T) {
 		},
 		{
 			"unknown provider is skipped",
-			configure("config.vm.provider \"vmware_desktop\" do |v|\n  v.vmx[\"memsize\"] = \"1024\"\n  v.gui = true if ENV['X']\n  [1].each do |i| puts \"#{i} end\" end\n  while x do y end\n  case z\n  when /end/ then %w[end] ; <<~E\n    end\n  E\n  end\n  x = if a then b else c end\n  def f(a) = a.end\n  begin; rescue; end\n  h = { end: :end }\nend\nconfig.vm.box = \"after\"\nconfig.vm.provider(:libvirt) { |l| l.x = {a: \"}\"} }"),
-			"config\n  2 vm.provider \"vmware_desktop\"\n    skipped\n  17 vm.box = \"after\"\n  18 vm.provider :libvirt\n    skipped\n",
+			configure("config.vm.provider \"vmware_desktop\" do |v|\n  v.vmx[\"memsize\"] = \"1024\"\n  v.gui = true if ENV['X']\n  [1].each do |i| puts \"#{i} end\" end\n  while x do y end\n  case z\n  when /end/ then %w[end] ; <<~E\n    end\n  E\n  end\n  x = if a then b else c end\n  def f(a) = a.end\n  begin; rescue; end\n  h = { end: :end }\nend\nconfig.vm.box = \"after\"\nconfig.vm.provider(:parallels) { |l| l.x = {a: \"}\"} }"),
+			"config\n  2 vm.provider \"vmware_desktop\"\n    skipped\n  17 vm.box = \"after\"\n  18 vm.provider :parallels\n    skipped\n",
 		},
 		{
 			"CRLF and BOM",

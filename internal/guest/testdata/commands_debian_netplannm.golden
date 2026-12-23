@@ -5,7 +5,7 @@ for i in /sys/class/net/*; do
     echo "${i##*/} $d $(cat "$i/address")"
   fi
 done
-sudo: ps -o comm= 1 | grep -q systemd
+test -d /run/systemd/system
 sudo: command -v netplan >/dev/null
 sudo: systemctl -q is-active systemd-networkd.service
 sudo: command -v nmcli >/dev/null

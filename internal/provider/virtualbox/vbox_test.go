@@ -26,7 +26,8 @@ type fakeVM struct {
 	macs            map[int]string
 	// attached maps an adapter to the host-only, bridged or internal name.
 	attached map[int]string
-	shares   []string // the names of the permanent shared folders
+	leased   map[string]string // guest properties with an address
+	shares   []string          // the names of the permanent shared folders
 	// memory and cpus are the size of the machine, "" if never set.
 	memory, cpus string
 	// extra is state of the fake commands of a feature.
@@ -232,6 +233,12 @@ func (f *fakeVBox) run(c process.Command) process.Result {
 	}
 	switch a[0] {
 	case "guestproperty":
+		if strings.Contains(a[3], "/Net/") {
+			if address := vm.leased[a[3]]; address != "" {
+				return ok("Value: " + address + "\n")
+			}
+			return ok("No value set!\n")
+		}
 		if vm.additions == "" {
 			return ok("No value set!\n")
 		}
@@ -395,6 +402,9 @@ func showInfo(vm *fakeVM) string {
 		fmt.Fprintf(&b, "nic%d=%q\n", n, kind)
 		if kind != "none" {
 			fmt.Fprintf(&b, "macaddress%d=%q\n", n, vm.macs[n])
+		}
+		if kind == kindHostOnly {
+			fmt.Fprintf(&b, "hostonlyadapter%d=%q\n", n, vm.attached[n])
 		}
 		for i, rule := range vm.forwards[n] {
 			fmt.Fprintf(&b, "Forwarding(%d)=%q\n", i, rule)

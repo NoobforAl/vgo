@@ -12,7 +12,8 @@ Every command has its own help: `vgo help <command>` or `vgo <command> -h`.
 
 ## Install
 
-vgo is built from source. You need Go 1.27 or newer (use the newest patch
+On Windows you can use the [installer](#windows-installer), once a release has one.
+Otherwise vgo is built from source. You need Go 1.27 or newer (use the newest patch
 release).
 
 Get the source code, then in its directory:
@@ -43,6 +44,39 @@ vgo install virtualbox
 It knows `virtualbox`, `docker` (Docker Desktop), `hyperv` (a Windows feature,
 needs administrator rights and a reboot) and `openssh`. It asks before it does
 anything, unless you pass `--yes`.
+
+### Windows installer
+
+The `.msi` file installs vgo for you alone and needs no administrator rights.
+Take `..._windows_amd64.msi`, or `..._windows_arm64.msi` for a computer with an ARM
+processor. Double-click it, or:
+
+```powershell
+msiexec /i vgo_1.2.3_windows_amd64.msi        # add /qn for no window at all
+```
+
+It asks no questions. vgo goes into `%LocalAppData%\Programs\vgo`, and that folder
+is added to your `PATH`. **Open a new terminal** afterwards; open ones keep the old
+`PATH`.
+
+The installer is not signed. Windows may say "Windows protected your PC": compare
+the file with `checksums.txt` first, then choose More info, Run anyway.
+`Get-FileHash file.msi` prints the checksum. Smart App Control may block unsigned
+programs completely.
+
+- **Upgrade:** run the newer `.msi`. An older one is refused; uninstall first.
+- **Uninstall:** Settings, Apps, Installed apps, vgo. Your boxes and settings in
+  `%UserProfile%\.vgo.d` stay. Machines stay too: run `vgo destroy` before, if you
+  do not want them.
+- If you put vgo on your `PATH` by hand before, remove that entry, or the older
+  copy may start.
+
+To build it yourself, on Windows with Go and a .NET SDK (tested with 11):
+
+```sh
+make release-snapshot installer
+make smoke-installer              # checks the files; INSTALL=1 also installs and removes vgo
+```
 
 ## Your first project
 
@@ -189,6 +223,7 @@ A provider is the program that runs the machine.
 | `virtualbox` | The default. Tested on real VirtualBox with an Alpine box. |
 | `docker` | Containers. Tested on real Docker. |
 | `hyperv` | Written and tested with a fake host only. **It has never run on real Hyper-V.** |
+| `libvirt` | Linux. Tested with emulated machines (`driver = "qemu"`). **The default driver, `kvm`, has never started a machine.** |
 
 Choose one with `vgo up --provider docker`, or set `VAGRANT_DEFAULT_PROVIDER`.
 `VAGRANT_PREFERRED_PROVIDERS` (a list separated by commas) sets the order vgo
@@ -212,7 +247,45 @@ vgo docker-exec -- ls /
 ```
 
 The differences from Vagrant's Docker and Hyper-V providers are in
-[ADR-036](DECISIONS.md#adr-036-docker-and-hyper-v-providers).
+[ADR-036](DECISIONS.md#adr-036-docker-and-hyper-v-providers). libvirt is in
+[ADR-050](DECISIONS.md#adr-050-libvirt-provider-proposed).
+
+### libvirt (Linux)
+
+You need libvirt, QEMU, and rsync for synced folders. On Debian or Ubuntu:
+
+```
+sudo apt install libvirt-daemon-system libvirt-clients qemu-system-x86 rsync
+sudo usermod -aG libvirt "$USER"    # then sign out and in again
+```
+
+`vgo doctor` shows whether libvirt answers. Use a box that has a `libvirt`
+variant, then run `vgo up --provider libvirt`.
+
+```ruby
+config.vm.provider "libvirt" do |l|
+  l.memory = 2048
+  l.cpus = 2
+end
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `memory`, `cpus` | 512, 1 | Size of the machine; memory in MB |
+| `driver` | `kvm` | `qemu` emulates the CPU. It works without KVM and is very slow |
+| `uri` | `qemu:///system` | Also `qemu+unix:///system?socket=/path`. `LIBVIRT_DEFAULT_URI` changes the default |
+| `storage_pool_name` | `default` | Where the disks go; counts when the machine is made |
+| `machine_type` | libvirt's | For example `q35` |
+| `cpu_mode` | `host-model` with kvm | Or `host-passthrough`, `maximum` |
+| `disk_bus` | `virtio` | Or `sata`, `scsi`, `ide` |
+| `nic_model_type` | `virtio` | Or `e1000`, `e1000e`, `rtl8139` |
+
+The machine has its own address; `vgo ssh-config` shows it. There are no forwarded
+ports, because you can use that address. With `driver = "qemu"`, raise
+`config.vm.boot_timeout`.
+
+To package a machine, turn it off and use `qemu-img convert` on its disk by hand:
+`vgo package` does not do it.
 
 ### Machine size
 
@@ -233,14 +306,77 @@ and [ADR-028](DECISIONS.md#adr-028-warn-about-disk-space-before-creating-accepte
 `/vagrant` with VirtualBox shared folders. Some boxes turn this folder off in
 their own settings (the `generic/*` boxes do); set `disabled = false` as in the
 example above to get it back. The `rsync` type works too: `vgo rsync` copies
-once, `vgo rsync-auto` copies when files change. **NFS and SMB folders are not
-supported.**
+once, `vgo rsync-auto` copies when files change.
+
+**NFS** (Linux and macOS computers, VirtualBox machines). Install the NFS server
+of your system first (`nfs-kernel-server` on Debian and Ubuntu, `nfs-utils`
+elsewhere; macOS has it). The machine needs a private network:
+
+```ruby
+config.vm.network "private_network", ip: "192.168.56.10"
+config.vm.synced_folder ".", "/vagrant", type: "nfs"
+```
+
+vgo adds a block for the machine to `/etc/exports`. It shows the lines first, and
+sudo may ask for your password. `vgo destroy` removes the block. If mounting
+fails, look at the firewall of your computer first.
+
+**SMB** (Windows and macOS computers). On Windows, run vgo from a terminal opened
+with "Run as administrator" for the first `up` and for `destroy`:
+
+```ruby
+config.vm.synced_folder ".", "/vagrant", type: "smb"
+```
+
+vgo asks for the name and password of an account of your computer. The machine
+logs in with them, so it gets to know the password: use an account made only for
+this with a box you do not trust. `smb_username` and `smb_password` answer the
+question, but do not write a password into a file you share. `smb_host` names the
+address of your computer when vgo does not find it.
 
 **Provisioners.** `shell`, `file`, `docker`, `podman`, `ansible_local` and
 `ansible` (`ansible` needs Ansible on your computer, so it does not work on
 Windows). `vgo provision` runs them again on a running machine;
-`vgo up --provision-with shell` runs only some. Chef, Puppet, Salt, CFEngine and
-`container` are not supported.
+`vgo up --provision-with shell` runs only some. `container` is not supported; use
+`docker` or `podman`.
+
+**Chef, Puppet, Salt and CFEngine** run inside Linux machines
+(`chef_solo`, `chef_zero`, `chef_client`, `chef_apply`, `puppet`,
+`puppet_server`, `salt`, `cfengine`). The settings are those of Vagrant.
+
+```hcl
+provision "chef_solo" {
+  product  = "cinc"               # the free build of Chef
+  run_list = ["recipe[web]"]      # from ./cookbooks
+  json     = { port = 8080 }
+}
+
+provision "puppet" {              # manifests/default.pp
+  module_path = "modules"
+  facter      = { role = "web" }
+}
+
+provision "salt" {
+  masterless    = true
+  minion_config = "salt/minion"
+  run_highstate = true
+  pillar        = { port = 8080 }
+}
+
+provision "cfengine" {
+  mode     = "single_run"
+  run_file = "motd.cf"
+}
+```
+
+- Chef's own packages need a licence ID (`license_id`) and an accepted licence
+  (`binary_env = "CHEF_LICENSE=accept"`). `product = "cinc"` needs neither.
+- Puppet is not installed for you. Install it with a shell provisioner first,
+  such as `apt-get install -y puppet-agent` on Debian.
+- `sensitive = true` keeps the values of JSON, facts and pillar out of the output.
+- `vgo reload` is needed after you add a provisioner that shares folders.
+- In HCL write `run_list = ["recipe[a]", "role[b]"]` for `add_recipe` and
+  `add_role`, and `["vm", "/path"]` for `[:vm, "/path"]`.
 
 **Triggers.** `config.trigger.before` and `config.trigger.after` run commands on
 your computer or in the machine. See
@@ -257,6 +393,25 @@ Details of networks, folders and provisioning are in
 [ADR-033](DECISIONS.md#adr-033-networks-synced-folders-and-provisioning-behaviour)
 and [ADR-040](DECISIONS.md#adr-040-docker-podman-and-ansible-provisioners-accepted).
 
+## Which systems can run in a machine
+
+vgo asks the machine which system it runs. `config.vm.guest` names it when that
+fails. Linux distributions, FreeBSD, DragonFly, OpenBSD, NetBSD, macOS, Solaris,
+OmniOS, SmartOS, Haiku, ESXi and OpenWrt are known. What a system cannot do is an
+error, not left out.
+
+- **No bash in the machine** (most BSDs, OpenWrt, Tiny Core): set
+  `config.ssh.shell = "sh"`.
+- **No sudo**: set `config.ssh.sudo_command`, for example `"doas -n %c"`. A
+  provisioner needs `privileged: false` where you log in as root without sudo.
+- **BSD and the project folder**: boxes for BSD often turn the default folder
+  off. OpenBSD and NetBSD cannot mount VirtualBox folders; use `type: "rsync"`.
+  FreeBSD can with the guest additions, but a box may set
+  `functional_vboxsf = false`; set it to `true` in the provider block.
+- **NixOS**: the box must import `./vagrant-hostname.nix` and
+  `./vagrant-network.nix` in `/etc/nixos/configuration.nix`. vgo rebuilds the
+  system when one of them changes.
+
 ## Windows machines
 
 Windows guests on VirtualBox use WinRM: `vgo winrm`, `vgo winrm-config`,
@@ -267,7 +422,7 @@ only against fakes, never against a real Windows machine.** With
 
 ## Plugins
 
-You can add commands, provisioners and synced folder types, written in Go.
+You can add commands, provisioners, synced folder types and providers, written in Go.
 Vagrant's Ruby plugins do not work.
 
 ```sh
@@ -280,13 +435,25 @@ vgo plugin list
 vgo plugin uninstall hello
 ```
 
+To use the provider of a plugin, name it in the project:
+
+```ruby
+config.vm.provider "myvm" do |p|
+  p.image = "my-image"
+end
+```
+
+Then `vgo up` uses it. `vgo up --provider=myvm` works too. The plugin says
+which settings there are. Destroy its machines before you uninstall the plugin:
+vgo cannot reach them without it.
+
 A plugin is a program that runs on your computer with your rights. Install only
 what you trust. How to write one: [PLUGINS.md](PLUGINS.md).
 
 ## Shell completion
 
-vgo completes its commands and flags in bash, zsh, fish and PowerShell. The list
-comes from vgo itself each time a shell starts, so it always matches the
+vgo completes commands, flags and names in bash, zsh, fish and PowerShell. The list
+comes from vgo itself each time you press Tab, so it always matches the
 installed vgo, plugin commands included.
 
 ```sh
@@ -322,10 +489,21 @@ What `install` does:
 - A profile whose vgo block was changed by hand (a start line without an end
   line, or two blocks) is not changed, and the command fails.
 
-What is completed: command names and their aliases, `vgo help <command>`, the
-global flags, and the subcommands and flags of `vgo autocomplete`. Other
-arguments fall back to the shell's file name completion. Subcommands of other
-commands (such as `box add`) and machine names are not completed yet.
+What is completed: commands and aliases, subcommands, their options, and
+
+- machine names for the commands that take a machine, such as `vgo ssh`
+- installed boxes for `vgo box remove`, `repackage`, `update --box`,
+  `prune --name`, `vgo verify box` and `vgo init`
+- installed plugins for `vgo plugin uninstall`
+- push names for `vgo push`, and tools for `vgo install`
+- values with a small set, such as `--provider` and `plugin create --type`
+- file names where a file is wanted
+
+Pressing Tab runs the `vgo` on your `PATH`, which only reads files: it starts no
+provider, plugin or download. Outside a project, or if the Vagrantfile has an
+error, no names are offered. Names with control characters and names that start
+with `-` are left out. Snapshot names are not completed, because that would
+start the provider.
 
 Vagrant has only `autocomplete install`, for bash and zsh. `uninstall`, `script`,
 fish and PowerShell are vgo additions. Vagrant's profile lines point at files in
@@ -387,7 +565,8 @@ points:
 - Own state directories
   ([ADR-009](DECISIONS.md#adr-009-own-state-never-vagrants-accepted)).
 - Plugins are Go programs, not Ruby gems
-  ([ADR-037](DECISIONS.md#adr-037-plugins-json-rpc-three-kinds-accepted)).
+  ([ADR-037](DECISIONS.md#adr-037-plugins-json-rpc-three-kinds-accepted),
+  [ADR-047](DECISIONS.md#adr-047-provider-plugins-accepted)).
 - Hazards in Vagrant's behaviour are fixed, not copied
   ([ADR-012](DECISIONS.md#adr-012-copy-behaviour-fix-hazards-accepted)); for
   example a setting vgo cannot carry out is an error.
@@ -407,15 +586,18 @@ the author's computer. [PLAN.md](../PLAN.md) has the up-to-date list.
 
 - Hyper-V: never on real Hyper-V.
 - Windows guests (WinRM, PowerShell remoting, RDP): never against real Windows.
-- Guests other than Alpine Linux and Debian 12; BSD and rarer Linux guests are
-  not supported.
-- `rsync` folders.
+- Guests: Alpine, Debian 12 and FreeBSD 14 ran as real machines. About twenty other
+  Linux systems ran in containers only. OpenBSD, NetBSD, DragonFly, macOS, Solaris,
+  Haiku, ESXi, Flatcar, NixOS, PLD, Mint and Trisquel ran only against fakes.
+- libvirt with KVM, and on a normal Linux installation.
+- SMB: making the share on Windows or macOS. NFS: macOS computers, NFS 4, and a
+  VirtualBox machine (it was tested against a real server in a container).
+- `rsync` folders from Windows or macOS (tested from Linux).
+- Chef's own packages, and installing Chef, Salt or CFEngine on anything but Debian.
 - Reaching the guest from the host over the private network (a firewall blocked
   the check; guest to guest works).
-- Docker: exec or run with a terminal (`-t`).
-- `ansible` on the host, `push` to a real server or Heroku.
+- `ansible` on the host with Galaxy or vault; `push` to a real server or Heroku.
+- The installer on a computer with an ARM processor.
+- Anything on macOS or on an arm64 computer.
 - Plugins with Hyper-V machines.
-- Interactive use: the progress bar, interactive `ssh`, Ctrl-C during a
-  VirtualBox `up` (tested with Docker), the machine size questions.
-- Shell completion: bash, PowerShell 7 and Windows PowerShell scripts are tested
-  in the real shells; the zsh and fish scripts have only golden-file tests.
+- Shell completion: bash 3.2, and any shell on macOS.

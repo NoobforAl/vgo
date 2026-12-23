@@ -1,6 +1,5 @@
-// Package provision runs the "shell", "file", "docker", "podman", "ansible" and
-// "ansible_local" provisioners of a machine, and those that plugins provide, in
-// Vagrant's order and as often as they ask.
+// Package provision runs the provisioners of a machine, those of Vagrant and
+// those that plugins provide, in Vagrant's order and as often as they ask.
 //
 // Portions derived from HashiCorp Vagrant, Copyright IBM Corp.
 // SPDX-License-Identifier: MIT
@@ -167,7 +166,8 @@ func selected(p *config.Provisioner, only []string, provisioned bool) bool {
 // check refuses what vgo cannot carry out.
 func (s provisioning) check(m core.MachineContext, p *config.Provisioner) error {
 	windows := m.Config().UsesWinRM()
-	linuxOnly := p.Container != nil || p.Ansible != nil
+	runTool := s.tool(p)
+	linuxOnly := p.Container != nil || p.Ansible != nil || runTool != nil
 	switch {
 	case windows && linuxOnly:
 		return ErrUnsupported.With("provisioner", label(p)).With("what", fmt.Sprintf("the type %q", p.Type)).
@@ -182,11 +182,10 @@ func (s provisioning) check(m core.MachineContext, p *config.Provisioner) error 
 		return nil
 	case p.Type == typeAnsible && p.Ansible != nil:
 		return s.checkHostAnsible(m, p)
-	case s.hasPlugin(p):
+	case runTool != nil, s.hasPlugin(p):
 		return nil
 	}
-	reason := "vgo runs \"shell\", \"file\", \"docker\", \"podman\", \"ansible\" and \"ansible_local\"; " +
-		"--no-provision goes on without it."
+	reason := "vgo does not carry it out; --no-provision goes on without it."
 	if p.Plugin {
 		reason = "No installed plugin provides it; --no-provision goes on without it."
 	}
@@ -296,7 +295,7 @@ func (s provisioning) Run(ctx context.Context, t core.ProvisionTarget, req core.
 			name = own + " (" + p.Type + ")"
 		}
 		m.UI().Info("Running provisioner: " + name + "...")
-		run := s.shell
+		run := runner(s.shell)
 		switch {
 		case p.Plugin:
 			run = s.plugin
@@ -308,10 +307,36 @@ func (s provisioning) Run(ctx context.Context, t core.ProvisionTarget, req core.
 			run = s.ansibleLocal
 		case p.Type == typeAnsible:
 			run = s.ansible
+		default:
+			if tool := s.tool(p); tool != nil {
+				run = tool
+			}
 		}
 		if err := run(ctx, t, p); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+type runner func(context.Context, core.ProvisionTarget, *config.Provisioner) error
+
+// tool returns what carries out a chef, puppet, salt or cfengine provisioner,
+// or nil for any other.
+func (s provisioning) tool(p *config.Provisioner) runner {
+	switch {
+	case p.Chef != nil && p.Type == typeChefApply:
+		return s.chefApply
+	case p.Chef != nil:
+		return s.chef
+	case p.Puppet != nil && p.Type == typePuppetServer:
+		return s.puppetServer
+	case p.Puppet != nil:
+		return s.puppet
+	case p.Salt != nil:
+		return s.salt
+	case p.CFEngine != nil:
+		return s.cfengine
 	}
 	return nil
 }

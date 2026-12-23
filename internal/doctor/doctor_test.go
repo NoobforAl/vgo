@@ -130,15 +130,15 @@ func TestHealthyWindows(t *testing.T) {
 	for _, r := range results {
 		seen[r.ID] = true
 		want := OK
-		if r.ID == "project-config" {
+		if r.ID == "project-config" || r.ID == "libvirt" {
 			want = Skip
 		}
 		if r.Status != want {
 			t.Errorf("%s: %s %q", r.ID, r.Status, r.Message)
 		}
 	}
-	if len(seen) != len(results) || len(results) != 15 {
-		t.Errorf("got %d results with %d distinct ids, want 15", len(results), len(seen))
+	if len(seen) != len(results) || len(results) != 16 {
+		t.Errorf("got %d results with %d distinct ids, want 16", len(results), len(seen))
 	}
 	for _, c := range f.runner.Calls() {
 		if c.Path == "go" && (len(c.Env) != 1 || c.Env[0] != "GOTOOLCHAIN=local") {
@@ -383,6 +383,20 @@ func TestHyperV(t *testing.T) {
 	f := newFixture(t, "windows")
 	f.windows("True,False", "Running")
 	expect(t, f.run(), "provider", OK, "hyperv")
+}
+
+func TestLibvirt(t *testing.T) {
+	const query = "/usr/bin/virsh --quiet --connect qemu:///system uri"
+	f := newFixture(t, "linux")
+	expect(t, f.run(), "libvirt", Skip, "virsh was not found")
+	f.program("virsh", "/usr/bin/virsh")
+	f.respond(query, processtest.Response{Stderr: "error: Permission denied", ExitCode: 1})
+	expect(t, f.run(), "libvirt", Warn, "does not answer")
+	f.respond(query, processtest.Response{Stdout: "qemu:///system\n"})
+	got := f.run()
+	expect(t, got, "libvirt", OK, "qemu:///system")
+	expect(t, got, "provider", OK, "libvirt")
+	expect(t, newFixture(t, "windows").run(), "libvirt", Skip, "only on Linux")
 }
 
 func TestDocker(t *testing.T) {

@@ -131,6 +131,9 @@ func testPlugin() sdk.Plugin {
 		},
 		Provisioners:  []sdk.ProvisionerFactory{{Type: "probe", New: func() sdk.Provisioner { return &provisionerFunc{} }}},
 		SyncedFolders: []sdk.SyncedFolderFactory{{Type: "probefs", New: func() sdk.SyncedFolder { return folders{} }}},
+		Providers: []sdk.ProviderFactory{{
+			Type: "probevm", New: func() sdk.Provider { return probeProvider{} }, BoxFormats: []string{"x"},
+		}},
 	}
 }
 
@@ -355,12 +358,16 @@ func TestNotAPlugin(t *testing.T) {
 	}
 }
 
+// describer answers every call with d.
+func describer(t *testing.T, in io.ReadCloser, out io.WriteCloser, d pluginproto.Description) *pluginproto.Peer {
+	return pluginproto.NewPeer(t.Context(), in, out,
+		func(context.Context, string, json.RawMessage) (any, error) { return d, nil })
+}
+
 func TestOtherProtocol(t *testing.T) {
 	fromPlugin, toHost := io.Pipe()
 	fromHost, toPlugin := io.Pipe()
-	other := pluginproto.NewPeer(t.Context(), fromHost, toHost, func(context.Context, string, json.RawMessage) (any, error) {
-		return pluginproto.Description{Protocol: pluginproto.Version + 1, Name: "new"}, nil
-	})
+	other := describer(t, fromHost, toHost, pluginproto.Description{Protocol: pluginproto.Version + 1, Name: "new"})
 	stopped := false
 	_, err := connect(t.Context(), "new-plugin", fromPlugin, toPlugin, func() error {
 		stopped = true

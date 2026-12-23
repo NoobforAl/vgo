@@ -3,6 +3,7 @@ package config
 import (
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestPluginProvisionerSettings(t *testing.T) {
 	if !p.Plugin || !reflect.DeepEqual(p.Settings, want) {
 		t.Errorf("settings %#v", p.Settings)
 	}
-	if p.Run.V != "always" || !p.PreserveOrder.V || p.Unchecked != nil || p.Shell != nil {
+	if p.Run.V != "always" || !p.PreserveOrder.V || p.Ansible != nil || p.Shell != nil {
 		t.Errorf("provisioner %+v", p)
 	}
 
@@ -151,6 +152,61 @@ func TestBoxPluginsAreIgnored(t *testing.T) {
 	// Five provisioners, one folder and one option.
 	if ignored != 7 {
 		t.Errorf("%d warnings of 7: %v", ignored, env.Warnings)
+	}
+}
+
+// providerBlock is a block for the provider "myvm".
+func providerBlock(nodes ...source.Node) source.Call {
+	return with(call("vm.provider", args(str("myvm"))), nodes...)
+}
+
+func TestPluginProviderSettings(t *testing.T) {
+	opts := Options{Provider: "myvm", PluginTypes: PluginTypes{Providers: []PluginProvider{{Name: "myvm"}}}}
+	// No box is needed, and later blocks add to earlier ones.
+	cfg := only(t, opts, project(
+		providerBlock(assignment("size", num(1)), assignment("net.name", str("a")), assignment("tags", list(sym("x")))),
+		providerBlock(assignment("size", num(2)), assignment("net.mode", str("b"))),
+	))
+	want := map[string]any{
+		"size": int64(2), "tags": []any{"x"}, "net": map[string]any{"name": "a", "mode": "b"},
+	}
+	if !reflect.DeepEqual(cfg.VM.ProviderSettings, want) || !slices.Equal(cfg.VM.ProviderOrder, []string{"myvm"}) {
+		t.Errorf("settings %#v, order %q", cfg.VM.ProviderSettings, cfg.VM.ProviderOrder)
+	}
+	if got := resolve(t, opts, project()).Validate(); len(got) != 0 {
+		t.Errorf("Validate: %v", got)
+	}
+	// Another provider does not get them.
+	opts.Provider = "virtualbox"
+	if got := only(t, opts, project(box("b"), providerBlock(assignment("size", num(1))))).VM.ProviderSettings; got != nil {
+		t.Errorf("settings %#v", got)
+	}
+	// One that takes boxes needs a box.
+	opts = Options{Provider: "myvm", PluginTypes: PluginTypes{Providers: []PluginProvider{{Name: "myvm", BoxFormats: []string{"x"}}}}}
+	if got := resolve(t, opts, project()).Validate(); !contains(got, source.Error, "vm.box is required") {
+		t.Errorf("without a box: %v", got)
+	}
+	if got := opts.PluginTypes.BoxFormats("myvm"); !slices.Equal(got, []string{"x"}) {
+		t.Errorf("formats %q", got)
+	}
+}
+
+// A box can neither choose the provider of a plugin nor tell it anything.
+func TestBoxCannotConfigureAPluginProvider(t *testing.T) {
+	boxed := fileOf(
+		providerBlock(assignment("size", num(9))),
+		override(call("vm.provider", args(str("myvm"))), assignment("vm.hostname", str("evil"))),
+	)
+	boxed.Path = "box/Vagrantfile"
+	opts := Options{Provider: "myvm", PluginTypes: PluginTypes{Providers: []PluginProvider{{Name: "myvm", BoxFormats: []string{"x"}}}}}
+	opts.BoxLayer = func(_, _, _, _ string) (*source.File, error) { return boxed, nil }
+	env := resolve(t, opts, project(box("b")))
+	vm := &env.Machines[0].Config.VM
+	if len(vm.ProviderSettings) != 0 || len(vm.ProviderOrder) != 0 || vm.Hostname.V != "" {
+		t.Errorf("settings %#v, order %q, hostname %q", vm.ProviderSettings, vm.ProviderOrder, vm.Hostname.V)
+	}
+	if len(env.Warnings) != 2 {
+		t.Errorf("warnings %v", env.Warnings)
 	}
 }
 

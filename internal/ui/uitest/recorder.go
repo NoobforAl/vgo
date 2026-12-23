@@ -2,6 +2,7 @@
 package uitest
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -90,6 +91,14 @@ func (r *Recorder) Detail(m string) { r.add("", "detail", m) }
 // Ask records the question and returns the next scripted answer.
 func (r *Recorder) Ask(q string) (string, error) { return r.ask("", q) }
 
+// AskSecret records the question and returns the next scripted answer.
+func (r *Recorder) AskSecret(_ context.Context, q string) ([]byte, error) { return r.askSecret("", q) }
+
+func (r *Recorder) askSecret(target, q string) ([]byte, error) {
+	answer, err := r.ask(target, q)
+	return []byte(answer), err
+}
+
 // Machine records a machine-readable record.
 func (r *Recorder) Machine(kind string, data ...string) {
 	r.add("", "machine", strings.Join(append([]string{kind}, data...), ","))
@@ -114,6 +123,10 @@ func (p prefixed) Error(m string)   { p.r.add(p.target, "error", m) }
 func (p prefixed) Detail(m string)  { p.r.add(p.target, "detail", m) }
 
 func (p prefixed) Ask(q string) (string, error) { return p.r.ask(p.target, q) }
+
+func (p prefixed) AskSecret(_ context.Context, q string) ([]byte, error) {
+	return p.r.askSecret(p.target, q)
+}
 
 func (p prefixed) Machine(kind string, data ...string) {
 	p.r.add(p.target, "machine", strings.Join(append([]string{kind}, data...), ","))

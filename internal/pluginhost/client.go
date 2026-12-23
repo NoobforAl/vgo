@@ -124,9 +124,9 @@ func connect(ctx context.Context, path string, r io.Reader, w io.Writer, stop fu
 	limited, cancel := context.WithTimeout(ctx, describeTimeout)
 	defer cancel()
 	err := c.peer.Call(limited, pluginproto.MethodDescribe, nil, &c.description)
-	if err == nil && c.description.Protocol != pluginproto.Version {
+	if err == nil && !pluginproto.Supported(c.description.Protocol) {
 		return nil, errors.Join(ErrProtocol.With("path", path).
-			With("theirs", c.description.Protocol).With("ours", pluginproto.Version), c.Close())
+			With("theirs", c.description.Protocol).With("ours", pluginproto.Spoken), c.Close())
 	}
 	if err == nil {
 		return c, nil
@@ -144,6 +144,9 @@ func connect(ctx context.Context, path string, r io.Reader, w io.Writer, stop fu
 	_ = c.Close()
 	return nil, ErrStart.With("path", path).With("reason", reason)
 }
+
+// Done is closed when the plugin is gone.
+func (c *Client) Done() <-chan struct{} { return c.peer.Done() }
 
 // Description says what the plugin provides.
 func (c *Client) Description() pluginproto.Description { return c.description }
@@ -182,6 +185,13 @@ func (c *Client) register(m sdk.Machine) pluginproto.Machine {
 	c.next++
 	c.machines[c.next] = m
 	return pluginproto.Machine{Handle: c.next, Name: m.Name(), Provider: m.Provider()}
+}
+
+// forget takes the number of a machine back.
+func (c *Client) forget(handle uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.machines, handle)
 }
 
 func (c *Client) machine(handle uint64) (sdk.Machine, error) {
@@ -275,6 +285,21 @@ func (c *Client) handle(ctx context.Context, method string, data json.RawMessage
 			return nil, err
 		}
 		return nil, m.Upload(ctx, p.From, p.To) //nolint:wrapcheck // the machine says what failed
+
+	case pluginproto.MethodCreated:
+		p, err := read[pluginproto.CreatedParams](data)
+		if err != nil {
+			return nil, err
+		}
+		m, err := c.machine(p.Handle)
+		if err != nil {
+			return nil, err
+		}
+		made, ok := m.(providerMachine)
+		if !ok {
+			return nil, errors.New("only a provider can create a machine")
+		}
+		return nil, made.Created(ctx, p.ID) //nolint:wrapcheck // the machine says what failed
 	}
 	return nil, fmt.Errorf("vgo does not know the call %q", method)
 }

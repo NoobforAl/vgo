@@ -137,6 +137,43 @@ func TestSync(t *testing.T) {
 	}
 }
 
+// appliance is a guest without sudo.
+type appliance struct {
+	remote.Guest
+
+	owner core.Communicator
+}
+
+func (*appliance) RsyncCommand() string                             { return "rsync -zz" }
+func (a *appliance) RsyncOwner(core.Communicator) core.Communicator { return a.owner }
+
+func TestSyncWithoutSudo(t *testing.T) {
+	programs := &remote.Programs{}
+	h, m, o := setup(t, programs, "virtualbox")
+	folder := RsyncFolder{ID: "x", HostPath: h.Root, GuestPath: "/srv", Chown: true}
+	c, owner := &remote.Communicator{}, &remote.Communicator{}
+	to := target(t, m, c)
+	for _, guest := range []*appliance{{}, {owner: owner}} {
+		to.Guest = guest
+		if err := NewRsync(o).Sync(context.Background(), to, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, run := range programs.Runs() {
+		if got := after(run.Args, "--rsync-path"); got != "" && got != "rsync -zz" {
+			t.Errorf("rsync in the guest: %q", got)
+		}
+	}
+	for _, event := range c.Events() {
+		if strings.Contains(event, "chown") {
+			t.Errorf("not by the guest's own way: %q", event)
+		}
+	}
+	if got := owner.Events(); len(got) != 1 || !strings.Contains(got[0], "chown") {
+		t.Errorf("owner events: %q", got)
+	}
+}
+
 func TestSyncVariants(t *testing.T) {
 	run := func(t *testing.T, programs *remote.Programs, goos string, f RsyncFolder) ([]process.Command, []string) {
 		t.Helper()

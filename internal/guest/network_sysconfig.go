@@ -15,6 +15,7 @@ import (
 const (
 	redhatScripts = "/etc/sysconfig/network-scripts"
 	suseScripts   = "/etc/sysconfig/network"
+	pldScripts    = "/etc/sysconfig/interfaces"
 	connections   = "/etc/NetworkManager/system-connections"
 
 	connectionMark = "org.freedesktop.NetworkManager.origin=vagrant"
@@ -41,7 +42,7 @@ func redhat(ctx context.Context, c core.Communicator, links []link) error {
 	}
 	switch {
 	case directory:
-		return redhatIfcfg(ctx, c, links)
+		return ifcfgNetworks(ctx, c, redhatScripts, links)
 	case manager:
 		return networkManager(ctx, c, links)
 	}
@@ -65,8 +66,9 @@ func ifcfgLines(directory, system string, stale []string, links []link) ([]strin
 	return lines, nil
 }
 
-func redhatIfcfg(ctx context.Context, c core.Communicator, links []link) error {
-	stale, err := vgoFiles(ctx, c, beginMark, redhatScripts+"/ifcfg-*")
+// ifcfgNetworks writes the ifcfg files of the Red Hat family into a directory.
+func ifcfgNetworks(ctx context.Context, c core.Communicator, directory string, links []link) error {
+	stale, err := vgoFiles(ctx, c, beginMark, directory+"/ifcfg-*")
 	if err != nil {
 		return err
 	}
@@ -93,7 +95,7 @@ func redhatIfcfg(ctx context.Context, c core.Communicator, links []link) error {
 			up = append(up, "/sbin/ifup "+q)
 		}
 	}
-	files, err := ifcfgLines(redhatScripts, "redhat", stale, links)
+	files, err := ifcfgLines(directory, "redhat", stale, links)
 	if err != nil {
 		return err
 	}

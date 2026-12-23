@@ -49,6 +49,21 @@ func (conn *connection) openSession() (*session, error) {
 	return &session{channel: channel, requests: requests}, nil
 }
 
+// untilAnswered closes the connection if ctx ends before the function it returns
+// is called. Opening a session waits for answers of the server, which the SSH
+// library cannot stop doing, and a machine that froze after the login gives
+// none. The function turns the failure that follows into the reason.
+func untilAnswered(ctx context.Context, conn *connection) (answered func(error) error) {
+	stop := context.AfterFunc(ctx, conn.close)
+	return func(err error) error {
+		stop()
+		if ended := stopped(ctx); err != nil && ended != nil {
+			return ended
+		}
+		return err
+	}
+}
+
 // request sends a request and reports whether the server granted it.
 func (s *session) request(name string, payload any) (bool, error) {
 	var data []byte

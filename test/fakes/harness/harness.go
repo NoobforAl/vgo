@@ -190,4 +190,7 @@ type noTTY struct{ ui.UI }
 
 func (noTTY) Interactive() bool          { return false }
 func (noTTY) Ask(string) (string, error) { return "", ui.ErrNotInteractive }
-func (n noTTY) Prefixed(t string) ui.UI  { return noTTY{n.UI.Prefixed(t)} }
+func (noTTY) AskSecret(context.Context, string) ([]byte, error) {
+	return nil, ui.ErrNotInteractive
+}
+func (n noTTY) Prefixed(t string) ui.UI { return noTTY{n.UI.Prefixed(t)} }

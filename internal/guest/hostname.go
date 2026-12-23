@@ -20,36 +20,26 @@ var hostnamePattern = regexp.MustCompile(`^[A-Za-z0-9][-.A-Za-z0-9]*$`)
 const hostsMark = "# vgo hostname"
 
 // SetHostname names the system: the name resolves to a loopback address in
-// /etc/hosts and survives a restart. Debian, Ubuntu, Alpine, SUSE and Arch are
-// named by the first label, the others by the whole name. Unlike Vagrant it
+// /etc/hosts and survives a restart. Debian, Ubuntu, Alpine, SUSE, Arch, Gentoo
+// and NixOS are named by the first label, the others by the whole name. Unlike Vagrant it
 // restarts no network service: that would touch the interface vgo is connected
 // through.
 func (g guest) SetHostname(ctx context.Context, c core.Communicator, hostname string) error {
-	if !hostnamePattern.MatchString(hostname) {
-		return ErrHostname.With("hostname", quote(hostname)).
-			With("reason", "use letters, digits, hyphens and dots, starting with a letter or digit")
-	}
-	short, _, _ := strings.Cut(hostname, ".")
-	name := hostname
-	switch g.name {
-	case Alpine, Debian, Ubuntu, SUSE, Arch:
-		name = short
-	}
-
-	hosts, err := output(ctx, c, "read /etc/hosts",
-		core.GuestCommand{Line: "test ! -e /etc/hosts || cat /etc/hosts"})
+	short, err := checkHostname(hostname)
 	if err != nil {
 		return err
 	}
-	changed, ok := addHost(hosts, hostname, short)
-	if !ok {
-		return ErrHostname.With("hostname", hostname).
-			With("reason", "/etc/hosts uses all of 127.0.1.1 to 127.0.5.1")
+	name := hostname
+	switch g.kind {
+	case Alpine, Debian, Ubuntu, SUSE, Arch, Gentoo:
+		name = short
+	case NixOS:
+		return nixHostname(ctx, c, hostname, short)
 	}
-	if changed != hosts {
-		err = run(ctx, c, "write /etc/hosts",
-			core.GuestCommand{Line: strict(writeFile("/etc/hosts", changed, "0644")), Sudo: true})
-		if err != nil {
+
+	// The program of Tiny Core writes /etc/hosts anew by itself.
+	if g.kind != TinyCore {
+		if err = resolveHostname(ctx, c, hostname, short, ""); err != nil {
 			return err
 		}
 	}
@@ -63,16 +53,48 @@ func (g guest) SetHostname(ctx context.Context, c core.Communicator, hostname st
 		core.GuestCommand{Line: strict(g.hostnameScript(hostname, short, name)), Sudo: true})
 }
 
+// checkHostname refuses what is not a name and returns its first label.
+func checkHostname(hostname string) (short string, err error) {
+	if !hostnamePattern.MatchString(hostname) {
+		return "", ErrHostname.With("hostname", quote(hostname)).
+			With("reason", "use letters, digits, hyphens and dots, starting with a letter or digit")
+	}
+	short, _, _ = strings.Cut(hostname, ".")
+	return short, nil
+}
+
+// resolveHostname puts the name into /etc/hosts, at the address, or for "" at a
+// free one of 127.0.1.1 to 127.0.5.1.
+func resolveHostname(ctx context.Context, c core.Communicator, hostname, short, address string) error {
+	hosts, err := output(ctx, c, "read /etc/hosts",
+		core.GuestCommand{Line: "test ! -e /etc/hosts || cat /etc/hosts"})
+	if err != nil {
+		return err
+	}
+	changed, ok := addHost(hosts, hostname, short, address)
+	if !ok {
+		return ErrHostname.With("hostname", hostname).
+			With("reason", "/etc/hosts uses all of 127.0.1.1 to 127.0.5.1")
+	}
+	if changed == hosts {
+		return nil
+	}
+	return run(ctx, c, "write /etc/hosts",
+		core.GuestCommand{Line: strict(writeFile("/etc/hosts", changed, "0644")), Sudo: true})
+}
+
 // hostnameScript sets the name; the values have passed hostnamePattern.
 func (g guest) hostnameScript(hostname, short, name string) []string {
 	q := quote(name)
+	// Small systems come without the program.
+	nameNow := "{ command -v hostname >/dev/null && hostname " + q + "; } || echo " + q + " > /proc/sys/kernel/hostname"
 	lines := []string{"printf '%s\\n' " + q + " > /etc/hostname"}
 	switch {
-	case g.name == Alpine:
+	case g.kind == Alpine:
 		return append(lines,
 			"hostname -F /etc/hostname",
 			"hostname -f > /etc/mailname")
-	case g.name == Debian || g.name == Ubuntu:
+	case g.kind == Debian || g.kind == Ubuntu:
 		return append(lines,
 			"printf '%s\\n' "+quote(hostname)+" > /etc/mailname",
 			`if command -v hostnamectl >/dev/null && hostnamectl >/dev/null 2>&1; then
@@ -83,31 +105,40 @@ else
     test ! -f "$s" || "$s" start || true
   done
 fi`)
-	case g.redHat() || g.name == Amazon:
+	case g.kind == TinyCore:
+		return []string{"/usr/bin/sethostname " + q}
+	case g.redHat() || g.kind == Amazon || g.kind == Alt || g.kind == PLD:
 		return append(lines,
 			fmt.Sprintf(`test ! -f /etc/sysconfig/network || sed -i 's/\(HOSTNAME=\).*/\1%s/' /etc/sysconfig/network`, hostname),
-			fmt.Sprintf(`test ! -d /etc/sysconfig/network-scripts || find /etc/sysconfig/network-scripts -maxdepth 1 -type f -name 'ifcfg-*' | xargs -r sed -i 's/\(DHCP_HOSTNAME=\).*/\1"%s"/'`, short),
+			fmt.Sprintf(`for d in /etc/sysconfig/network-scripts /etc/sysconfig/interfaces; do
+  test ! -d "$d" || find "$d" -maxdepth 1 -type f -name 'ifcfg-*' | xargs -r sed -i 's/\(DHCP_HOSTNAME=\).*/\1"%s"/'
+done`, short),
 			`if command -v hostnamectl >/dev/null && hostnamectl >/dev/null 2>&1; then
   hostnamectl set-hostname --static `+q+`
   hostnamectl set-hostname --transient `+q+`
 else
-  hostname -F /etc/hostname
+  `+nameNow+`
 fi`)
 	}
-	if g.name == SUSE {
+	switch g.kind {
+	case SUSE, Slackware:
+		// Slackware reads this file only, at boot.
 		lines = append(lines, "printf '%s\\n' "+quote(hostname)+" > /etc/HOSTNAME")
+	case Gentoo:
+		// OpenRC has a file of its own.
+		lines = append(lines, "test ! -d /etc/conf.d || printf 'hostname=\"%s\"\\n' "+q+" > /etc/conf.d/hostname")
 	}
 	return append(lines, `if command -v hostnamectl >/dev/null && hostnamectl >/dev/null 2>&1; then
   hostnamectl set-hostname `+q+`
 else
-  hostname `+q+`
+  `+nameNow+`
 fi`)
 }
 
 // addHost returns /etc/hosts with the name in it, in place of one that vgo
-// wrote before. A name that is there stays as it is. ok is false when no
-// loopback address is free.
-func addHost(hosts, hostname, short string) (changed string, ok bool) {
+// wrote before. A name that is there stays as it is. With no address the name
+// gets a loopback address of its own, and ok is false when none is free.
+func addHost(hosts, hostname, short, address string) (changed string, ok bool) {
 	names := func(line string) []string {
 		line, _, _ = strings.Cut(line, "#")
 		fields := strings.Fields(line)
@@ -144,6 +175,9 @@ func addHost(hosts, hostname, short string) (changed string, ok bool) {
 	}
 	if !present {
 		entry := ""
+		if address != "" {
+			entry = address + "\t" + hostname
+		}
 		for i := 1; i <= 5 && entry == ""; i++ {
 			if address := fmt.Sprintf("127.0.%d.1", i); !used[address] {
 				entry = address + "\t" + hostname

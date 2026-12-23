@@ -15,16 +15,18 @@ import (
 // rsyncInstall is how rsync is installed, or "" when vgo does not know.
 func (g guest) rsyncInstall() string {
 	switch {
-	case g.name == Alpine:
+	case g.kind == Alpine:
 		return "apk add --update-cache rsync"
-	case g.name == Debian || g.name == Ubuntu:
+	case g.kind == Debian || g.kind == Ubuntu:
 		return "export DEBIAN_FRONTEND=noninteractive && apt-get -yqq update && apt-get -yqq install rsync"
-	case g.redHat() || g.name == Amazon:
+	case g.redHat() || g.kind == Amazon:
 		return "if command -v dnf >/dev/null; then dnf -y install rsync; else yum -y install rsync; fi"
-	case g.name == SUSE:
+	case g.kind == SUSE:
 		return "zypper -n install rsync"
-	case g.name == Arch:
+	case g.kind == Arch:
 		return "pacman -Sy --noconfirm && pacman -S --noconfirm rsync"
+	case g.kind == Alt:
+		return "apt-get update -qq && apt-get install -y -qq rsync"
 	}
 	return ""
 }
@@ -32,6 +34,18 @@ func (g guest) rsyncInstall() string {
 // PrepareRsync installs rsync if it is missing and creates guestPath for the
 // login user.
 func (g guest) PrepareRsync(ctx context.Context, c core.Communicator, guestPath string) error {
+	install := core.GuestCommand{Line: g.rsyncInstall(), Sudo: true}
+	if g.kind == TinyCore {
+		// tce-load refuses to run as the superuser, and ends with a failure
+		// when one of these is loaded already.
+		install = core.GuestCommand{Line: "tce-load -wi acl attr rsync; command -v rsync >/dev/null 2>&1"}
+	}
+	return prepareRsync(ctx, c, g.name, install, guestPath)
+}
+
+// prepareRsync runs install, which is empty when vgo does not know how, if there
+// is no rsync, and creates guestPath for the login user.
+func prepareRsync(ctx context.Context, c core.Communicator, name string, install core.GuestCommand, guestPath string) error {
 	directory, err := guestDirectory(guestPath, guestPath)
 	if err != nil {
 		return err
@@ -41,11 +55,10 @@ func (g guest) PrepareRsync(ctx context.Context, c core.Communicator, guestPath 
 		return err
 	}
 	if !installed {
-		install := g.rsyncInstall()
-		if install == "" {
-			return ErrRsyncMissing.With("guest", g.name)
+		if install.Line == "" {
+			return ErrRsyncMissing.With("guest", name)
 		}
-		err = run(ctx, c, "install rsync", core.GuestCommand{Line: install, Sudo: true})
+		err = run(ctx, c, "install rsync", install)
 		if err != nil {
 			return err
 		}

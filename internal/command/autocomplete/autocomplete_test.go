@@ -3,32 +3,89 @@ package autocomplete
 import (
 	"bytes"
 	"context"
-	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/spf13/pflag"
+
 	"github.com/NoobforAl/vgo/internal/cli"
+	"github.com/NoobforAl/vgo/internal/command/project"
+	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/platform"
+	"github.com/NoobforAl/vgo/internal/plugin"
+	"github.com/NoobforAl/vgo/internal/pluginstore"
 	"github.com/NoobforAl/vgo/internal/process/processtest"
+	"github.com/NoobforAl/vgo/internal/secrets"
 	"github.com/NoobforAl/vgo/internal/ui/uitest"
 )
 
-var update = flag.Bool("update", false, "rewrite the golden files")
-
 func ok(context.Context, *cli.Invocation) (int, error) { return 0, nil }
 
-// table is a small command table with every case newModel tells apart.
+// table is a command table with the cases that completion tells apart.
 func table() []cli.Command {
-	return []cli.Command{
-		{Name: "autocomplete", Synopsis: "manages autocomplete installation on host", Run: ok},
-		{Name: "box", Synopsis: "manages boxes: installation, removal, etc.", Run: ok},
-		{Name: "cloud", Synopsis: "manages everything related to Vagrant Cloud", Unsupported: "hosted"},
-		{Name: "help", Synopsis: "shows the help for a subcommand", Run: ok},
-		{Name: "plugin", Aliases: []string{"plugins"}, Synopsis: "manages plugins", Run: ok},
-		{Name: "_hidden", Synopsis: "never offered", Run: ok},
-		{Name: "it", Synopsis: "a synopsis with 'quotes' and a \\ backslash", Run: ok},
+	return cli.NewApp(
+		Command(Sources{}),
+		cli.Command{Name: "box", Synopsis: "manages boxes", Run: withFlags(func(fs *pflag.FlagSet) {
+			fs.String("provider", "", "")
+			fs.BoolP("force", "f", false, "Overwrite")
+			fs.StringP("architecture", "a", "", "")
+			fs.String("cacert", "", "")
+			fs.String("checksum-type", "", "")
+		})},
+		cli.Command{Name: "up", Synopsis: "starts", Run: withFlags(func(fs *pflag.FlagSet) {
+			fs.String("provider", "", "Back the machine with a `name`")
+			project.Negatable(fs, "parallel", true, "Work side by side")
+		})},
+		cli.Command{Name: "status", Synopsis: "shows", Run: withFlags(func(*pflag.FlagSet) {})},
+		cli.Command{Name: "destroy", Synopsis: "a synopsis with \x1b[31m control\tcharacters", Run: withFlags(func(*pflag.FlagSet) {})},
+		cli.Command{Name: "ssh", Synopsis: "connects", Run: withFlags(func(fs *pflag.FlagSet) {
+			fs.StringP("command", "c", "", "Run a command")
+			fs.BoolP("plain", "p", false, "")
+		})},
+		cli.Command{Name: "plugin", Synopsis: "manages plugins", Run: withFlags(func(fs *pflag.FlagSet) {
+			fs.String("type", "", "")
+		})},
+		cli.Command{Name: "push", Run: withFlags(func(*pflag.FlagSet) {})},
+		cli.Command{Name: "verify", Run: withFlags(func(fs *pflag.FlagSet) { fs.String("checksum", "", "") })},
+		cli.Command{Name: "_hidden", Synopsis: "never offered", Run: ok},
+		// As a plugin adds it: completion must never run it.
+		cli.Command{Name: "fromplugin", Synopsis: "of a plugin", Run: func(context.Context, *cli.Invocation) (int, error) {
+			panic("completion ran the command of a plugin")
+		}},
+	).Commands()
+}
+
+// withFlags is a command that only parses its options.
+func withFlags(add func(*pflag.FlagSet)) func(context.Context, *cli.Invocation) (int, error) {
+	return func(_ context.Context, inv *cli.Invocation) (int, error) {
+		fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
+		add(fs)
+		if _, done, err := inv.Parse(fs, "Usage"); err != nil || !done {
+			panic("completion ran a command")
+		}
+		return 0, nil
+	}
+}
+
+// sources are what the command under test completes from.
+func sources(p platform.Platform) Sources {
+	registry := &plugin.Registry{}
+	for _, name := range []string{"virtualbox", "docker"} {
+		if err := registry.RegisterProvider(core.ProviderDescriptor{
+			Name:   name,
+			Usable: func(context.Context) error { panic("completion asked a provider") },
+			New: func(core.MachineContext) (core.Provider, error) {
+				panic("completion made a provider")
+			},
+		}); err != nil {
+			panic(err)
+		}
+	}
+	return Sources{
+		Commands: table, Registry: registry,
+		Plugins: pluginstore.New(pluginstore.Options{Platform: p, Runner: &processtest.Fake{}}),
 	}
 }
 
@@ -40,6 +97,7 @@ type fixture struct {
 	runner *processtest.Fake
 	ui     *uitest.Recorder
 	stdout bytes.Buffer
+	hang   chan struct{} // finding the working directory waits for it, unless nil
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -63,17 +121,19 @@ func (f *fixture) run(t *testing.T, args ...string) int {
 	t.Helper()
 	f.ui = &uitest.Recorder{}
 	f.stdout.Reset()
-	inv := cli.Invocation{
-		UI: f.ui,
-		Platform: platform.Platform{
-			OS:          "linux",
-			LookupEnv:   func(k string) (string, bool) { v, ok := f.env[k]; return v, ok },
-			UserHomeDir: func() (string, error) { return f.home, nil },
+	host := platform.Platform{
+		OS:          "linux",
+		LookupEnv:   func(k string) (string, bool) { v, ok := f.env[k]; return v, ok },
+		UserHomeDir: func() (string, error) { return f.home, nil },
+		Getwd: func() (string, error) {
+			if f.hang != nil {
+				<-f.hang
+			}
+			return f.home, nil
 		},
-		Runner: f.runner,
-		Stdout: &f.stdout,
 	}
-	app := cli.NewApp(Command(table))
+	inv := cli.Invocation{UI: f.ui, Platform: host, Runner: f.runner, Stdout: &f.stdout, Scrubber: &secrets.Scrubber{}}
+	app := cli.NewApp(Command(sources(host)))
 	g, rest, err := cli.ParseGlobal(append([]string{"autocomplete"}, args...))
 	if err != nil {
 		t.Fatal(err)
@@ -107,37 +167,7 @@ func exists(path string) bool {
 	return err == nil
 }
 
-func TestScriptsGolden(t *testing.T) {
-	for _, s := range shells {
-		t.Run(s.name, func(t *testing.T) {
-			f := newFixture(t)
-			if status := f.run(t, "script", s.name); status != 0 {
-				t.Fatalf("status = %d: %s", status, f.ui.Text())
-			}
-			got := f.stdout.String()
-			path := filepath.Join("testdata", "vgo."+s.name+".golden")
-			if *update {
-				if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			want := strings.ReplaceAll(read(t, path), "\r\n", "\n")
-			if got != want {
-				t.Errorf("%s differs; run go test -update to see.\ngot:\n%s", path, got)
-			}
-			for _, absent := range []string{"cloud", "_hidden"} {
-				if strings.Contains(got, absent) {
-					t.Errorf("the script offers %q", absent)
-				}
-			}
-			if !strings.Contains(got, "plugins") {
-				t.Error("the script leaves out the alias plugins")
-			}
-		})
-	}
-}
-
-// Each global flag in the scripts is one that the command line takes.
+// Each global flag that is offered is one that the command line takes.
 func TestGlobalFlagsAreGlobal(t *testing.T) {
 	for _, f := range globalFlags {
 		args := []string{f.word}
@@ -157,6 +187,8 @@ func TestBadUsage(t *testing.T) {
 		{}, {"nope"}, {"--nope"}, {"install", "--nope"}, {"install", "bash"},
 		{"uninstall", "--nope"}, {"uninstall", "zsh"},
 		{"script"}, {"script", "nope"}, {"script", "bash", "zsh"}, {"script", "--bash"},
+		{"complete"}, {"complete", "nope", "--", ""}, {"complete", "bash", "x"},
+		{"complete", "powershell", "not base64!"},
 	} {
 		f := newFixture(t)
 		f.write(t, ".bashrc", "a\n")

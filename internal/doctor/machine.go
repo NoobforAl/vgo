@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/NoobforAl/vgo/internal/config"
 	"github.com/NoobforAl/vgo/internal/process"
 	"github.com/NoobforAl/vgo/internal/state"
 )
@@ -258,21 +259,59 @@ func (d Doctor) checkHyperV(ctx context.Context, h *host) Result {
 	return r
 }
 
+// checkLibvirt asks libvirt the question the provider asks first.
+func (d Doctor) checkLibvirt(ctx context.Context, h *host) Result {
+	r := Result{ID: "libvirt", Status: Skip}
+	if d.Platform.OS != "linux" || d.Platform.Arch != "amd64" {
+		r.Message = "vgo uses libvirt only on Linux on amd64"
+		return r
+	}
+	virsh, err := d.Runner.LookPath("virsh")
+	if err != nil {
+		r.Message = "virsh was not found; only the libvirt provider needs it"
+		return r
+	}
+	uri := config.DefaultLibvirtURI
+	if d.Platform.LookupEnv != nil {
+		if set, _ := d.Platform.LookupEnv(config.LibvirtURIVariable); set != "" {
+			uri = set
+		}
+	}
+	r.Status = Warn
+	if !config.ValidLibvirtURI(uri) {
+		r.Message = config.LibvirtURIVariable + " is " + uri + ", which vgo does not support"
+		r.Fix = "set it to " + config.DefaultLibvirtURI + ", or unset it"
+		return r
+	}
+	// Without a terminal, virsh cannot stop to ask for a password.
+	if _, err := d.output(ctx, process.Command{
+		Path: virsh, Args: []string{"--quiet", "--connect", uri, "uri"}, NoTerminal: true,
+	}); err != nil {
+		r.Message = "libvirt does not answer at " + uri + ": " + err.Error()
+		r.Fix = "start libvirtd, and add your account to the group \"libvirt\""
+		return r
+	}
+	h.libvirt = available
+	r.Status = OK
+	r.Message = "libvirt answers at " + uri
+	return r
+}
+
 // checkProvider fails only when it is certain that no provider could work.
 func checkProvider(h *host) Result {
 	r := Result{ID: "provider"}
 	// Virtual machines need the CPU feature; a Docker daemon, which may be
 	// remote, is judged by whether it answers.
-	vbox, hyperv := h.virtualbox, h.hyperv
+	vbox, hyperv, libvirt := h.virtualbox, h.hyperv, h.libvirt
 	if h.virtOff {
-		vbox, hyperv = unavailable, unavailable
+		vbox, hyperv, libvirt = unavailable, unavailable, unavailable
 	}
 	var usable []string
 	uncertain := false
 	for _, p := range []struct {
 		name string
 		a    availability
-	}{{"virtualbox", vbox}, {"docker", h.docker}, {"hyperv", hyperv}} {
+	}{{"virtualbox", vbox}, {"docker", h.docker}, {"hyperv", hyperv}, {"libvirt", libvirt}} {
 		switch p.a {
 		case available:
 			usable = append(usable, p.name)
@@ -287,11 +326,11 @@ func checkProvider(h *host) Result {
 	case uncertain:
 		r.Status = Warn
 		r.Message = "could not confirm that any provider is usable"
-		r.Fix = "see the virtualbox, docker-daemon and hyperv checks"
+		r.Fix = "see the virtualbox, docker-daemon, hyperv and libvirt checks"
 	default:
 		r.Status = Fail
 		r.Message = "no usable provider"
-		r.Fix = "set up VirtualBox, Docker or Hyper-V (on Windows: \"vgo install virtualbox|docker|hyperv\")"
+		r.Fix = "set up VirtualBox, Docker, Hyper-V or, on Linux, libvirt (on Windows: \"vgo install virtualbox|docker|hyperv\")"
 		if h.virtOff {
 			r.Fix = "enable CPU virtualisation, then " + r.Fix
 		}

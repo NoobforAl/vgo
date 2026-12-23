@@ -73,6 +73,7 @@ type host struct {
 	vboxFound bool
 	docker    availability
 	hyperv    availability
+	libvirt   availability
 }
 
 // Run performs every check and returns the results in a fixed order.
@@ -83,6 +84,7 @@ func (d Doctor) Run(ctx context.Context) []Result {
 	virt := d.checkVirtualization(ctx, h)
 	vbox := d.checkVirtualBox(ctx, h)
 	hyperv := d.checkHyperV(ctx, h)
+	libvirt := d.checkLibvirt(ctx, h)
 	cli, daemon := d.checkDocker(ctx, h)
 
 	return []Result{
@@ -90,6 +92,7 @@ func (d Doctor) Run(ctx context.Context) []Result {
 		virt,
 		vbox,
 		hyperv,
+		libvirt,
 		cli,
 		daemon,
 		checkProvider(h),

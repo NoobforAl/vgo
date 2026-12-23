@@ -623,6 +623,9 @@ func (p *provider) turnOffAndDelete(ctx context.Context, id string) error {
 
 // remove turns off and deletes a machine, and forgets it.
 func (p *provider) remove(ctx context.Context, s *session, id string) error {
+	if err := core.CleanFolders(ctx, p.Folders, s.m); err != nil {
+		return err
+	}
 	s.m.UI().Info("Destroying VM and associated drives...")
 	if err := p.turnOffAndDelete(ctx, id); err != nil {
 		return err

@@ -7,8 +7,10 @@ import (
 	"bytes"
 	"context"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/NoobforAl/vgo/internal/core"
 )
@@ -45,32 +47,32 @@ func number(s string) bool {
 	return err == nil
 }
 
-// MountSharedFolder mounts a VirtualBox shared folder, with the guest additions
-// of the box.
-func (g guest) MountSharedFolder(ctx context.Context, c core.Communicator, m core.SharedMount) error {
-	bad := func(reason string) error {
-		return ErrSharedFolder.With("name", quote(m.Name)).With("reason", reason)
+// checkedMount is a shared folder whose values are safe to use in a command.
+type checkedMount struct {
+	directory string
+	options   []string // without uid and gid
+	uid, gid  string
+	readOnly  bool
+}
+
+// checkMount checks a shared folder and asks the machine who owns it.
+func checkMount(ctx context.Context, c core.Communicator, m core.SharedMount) (checkedMount, error) {
+	var out checkedMount
+	bad := func(reason string) (checkedMount, error) {
+		return out, ErrSharedFolder.With("name", quote(m.Name)).With("reason", reason)
 	}
 	directory, err := guestDirectory(m.Name, m.GuestPath)
 	if err != nil {
-		return err
+		return out, err
 	}
+	out.directory = directory
 	if m.Name == "" || !plainArgument(m.Name) {
 		return bad("this is not a name of a share")
-	}
-	// The mount of busybox would mount the share of the part before the "#".
-	if g.name == Alpine && strings.Contains(m.Name, "#") {
-		return bad(`Alpine cannot mount a share with "#" in its name`)
 	}
 	if !plainArgument(m.Owner) || !plainArgument(m.Group) {
 		return bad("this is not a name of a user or group")
 	}
 
-	var (
-		options  []string
-		uid, gid string
-		readOnly bool
-	)
 	for _, option := range m.Options {
 		if strings.ContainsAny(option, "\x00\r\n") {
 			return bad("a mount option has a line break")
@@ -84,30 +86,46 @@ func (g guest) MountSharedFolder(ctx context.Context, c core.Communicator, m cor
 					return bad("the mount option " + quote(one) + " needs a number")
 				}
 				if key == "uid" {
-					uid = value
+					out.uid = value
 				} else {
-					gid = value
+					out.gid = value
 				}
 			default:
-				readOnly = readOnly || one == "ro"
-				options = append(options, one)
+				out.readOnly = out.readOnly || one == "ro"
+				out.options = append(out.options, one)
 			}
 		}
 	}
-	if uid == "" {
-		if uid, err = userID(ctx, c, m.Owner); err != nil {
-			return err
+	if out.uid == "" {
+		if out.uid, err = userID(ctx, c, m.Owner); err != nil {
+			return out, err
 		}
 	}
-	if gid == "" {
-		if gid, err = groupID(ctx, c, m.Group, m.Owner); err != nil {
-			return err
+	if out.gid == "" {
+		if out.gid, err = groupID(ctx, c, m.Group, m.Owner); err != nil {
+			return out, err
 		}
 	}
-	if !number(uid) || !number(gid) {
+	if !number(out.uid) || !number(out.gid) {
 		return bad("the machine did not give the numbers of the owner and group")
 	}
-	options = append(options, "uid="+uid, "gid="+gid, "_netdev")
+	return out, nil
+}
+
+// MountSharedFolder mounts a VirtualBox shared folder, with the guest additions
+// of the box.
+func (g guest) MountSharedFolder(ctx context.Context, c core.Communicator, m core.SharedMount) error {
+	// The mount of busybox would mount the share of the part before the "#".
+	if g.kind == Alpine && strings.Contains(m.Name, "#") {
+		return ErrSharedFolder.With("name", quote(m.Name)).
+			With("reason", `Alpine cannot mount a share with "#" in its name`)
+	}
+	checked, err := checkMount(ctx, c, m)
+	if err != nil {
+		return err
+	}
+	directory, uid, gid := checked.directory, checked.uid, checked.gid
+	options := slices.Concat(checked.options, []string{"uid=" + uid, "gid=" + gid, "_netdev"})
 
 	q := quote(directory)
 	state, err := output(ctx, c, "create the directory of a shared folder",
@@ -127,11 +145,12 @@ func (g guest) MountSharedFolder(ctx context.Context, c core.Communicator, m cor
 		}
 	}
 
-	if err := g.mount(ctx, c, strings.Join(options, ","), m.Name, directory); err != nil {
+	arguments := " " + sharedType + " -o " + quote(strings.Join(options, ",")) + " " + quote(m.Name) + " " + q
+	if err := mountShare(ctx, c, arguments, g.retryDelay); err != nil {
 		return err
 	}
 	var lines []string
-	if !readOnly {
+	if !checked.readOnly {
 		lines = append(lines, "chown "+uid+":"+gid+" "+q)
 	}
 	// Old Ubuntu has services that wait for this event.
@@ -141,9 +160,12 @@ fi`)
 	return run(ctx, c, "finish mounting a shared folder", core.GuestCommand{Line: strict(lines), Sudo: true})
 }
 
-// mount mounts, trying a few times: it can fail early after a boot.
-func (g guest) mount(ctx context.Context, c core.Communicator, options, name, directory string) error {
-	arguments := " " + sharedType + " -o " + quote(options) + " " + quote(name) + " " + quote(directory)
+// mountDelay is how long to wait before a mount is tried again.
+const mountDelay = 5 * time.Second
+
+// mountShare mounts, trying a few times: it can fail early after a boot. The
+// arguments are those after "-t".
+func mountShare(ctx context.Context, c core.Communicator, arguments string, delay time.Duration) error {
 	flags := "-t"
 	for attempt := 1; ; attempt++ {
 		var stderr bytes.Buffer
@@ -163,7 +185,7 @@ func (g guest) mount(ctx context.Context, c core.Communicator, options, name, di
 		if attempt >= 4 {
 			return ErrMount.With("command", line).With("output", strings.TrimSpace(stderr.String()))
 		}
-		if err := pause(ctx, g.retryDelay); err != nil {
+		if err := pause(ctx, delay); err != nil {
 			return err
 		}
 	}
@@ -200,6 +222,16 @@ func groupID(ctx context.Context, c core.Communicator, group, owner string) (str
 			return fields[2], nil
 		}
 		return "", nil
+	}
+	// Tiny Core has no getent.
+	table, readErr := output(ctx, c, what, core.GuestCommand{Line: "cat /etc/group"})
+	if readErr != nil {
+		return "", readErr
+	}
+	for line := range strings.Lines(table) {
+		if fields := strings.Split(strings.TrimSpace(line), ":"); len(fields) > 2 && fields[0] == group {
+			return fields[2], nil
+		}
 	}
 	if group != owner {
 		return "", err

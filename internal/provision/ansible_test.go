@@ -149,6 +149,7 @@ func TestAnsibleInstall(t *testing.T) {
 		{guest: "arch", want: []string{"sudo pacman -Syy --noconfirm", "sudo pacman -S --noconfirm ansible"}},
 		{guest: "fedora", want: []string{"sudo dnf -y install ansible"}},
 		{guest: "suse", want: []string{"sudo zypper --non-interactive --quiet install ansible"}},
+		{guest: "kali", want: []string{apt + "update -y -qq", apt + conf + "ansible"}},
 		{guest: "rocky", want: []string{
 			"exec dnf repolist epel | grep -q epel", "sudo dnf -y --enablerepo=epel install ansible",
 		}},

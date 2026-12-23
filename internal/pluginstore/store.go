@@ -146,8 +146,8 @@ func load(dir, name string) (Plugin, error) {
 	}
 	p.dir = dir
 	switch {
-	case p.Protocol != pluginproto.Version:
-		return p, fmt.Errorf("it speaks protocol %d and this vgo speaks %d", p.Protocol, pluginproto.Version)
+	case !pluginproto.Supported(p.Protocol):
+		return p, fmt.Errorf("it speaks protocol %d and this vgo speaks %s", p.Protocol, pluginproto.Spoken)
 	case p.Name != name:
 		return p, fmt.Errorf("its record is of the plugin %q", p.Name)
 	case !plainFile(p.Program):
@@ -192,6 +192,17 @@ func valid(d pluginproto.Description) error {
 		}
 		seen[string(t.kind)+" "+t.name] = true
 	}
+	for _, p := range d.Providers {
+		// The data of a machine is kept in a directory of this name.
+		if !validName(p.Type) {
+			return fmt.Errorf("the provider name %q is not allowed", p.Type)
+		}
+		for _, format := range p.BoxFormats {
+			if !validName(format) {
+				return fmt.Errorf("the box format %q is not allowed", format)
+			}
+		}
+	}
 	return nil
 }
 
@@ -212,6 +223,9 @@ func provided(d pluginproto.Description) []thing {
 	for _, t := range d.SyncedFolders {
 		out = append(out, thing{SyncedFolder, t})
 	}
+	for _, p := range d.Providers {
+		out = append(out, thing{Provider, p.Type})
+	}
 	return out
 }
 
@@ -223,6 +237,10 @@ func conflict(d pluginproto.Description, others []Plugin) error {
 			return ErrConflict.With("name", d.Name).With("reason", reason)
 		}
 		if Builtin(t.kind, t.name) {
+			if t.kind == Provider {
+				// vgo may not have it yet.
+				return fail(fmt.Sprintf("vgo keeps the provider name %q for itself", t.name))
+			}
 			return fail(fmt.Sprintf("vgo already has the %s %q, and a plugin cannot replace it", t.kind, t.name))
 		}
 		for _, o := range others {

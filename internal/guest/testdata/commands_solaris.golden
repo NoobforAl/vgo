@@ -1,0 +1,13 @@
+sudo: PATH=/usr/xpg4/bin:$PATH:/usr/sbin:/sbin; export PATH
+(
+set -e
+/sbin/ifconfig e1000g1 plumb
+/sbin/ifconfig e1000g1 dhcp start
+: > /etc/hostname.e1000g1
+: > /etc/dhcp.e1000g1
+/sbin/ifconfig e1000g2 plumb
+/sbin/ifconfig e1000g2 inet 192.168.56.10 netmask 255.255.255.0
+/sbin/ifconfig e1000g2 up
+rm -f /etc/dhcp.e1000g2
+echo '192.168.56.10 netmask 255.255.255.0' > /etc/hostname.e1000g2
+)

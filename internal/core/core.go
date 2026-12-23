@@ -59,6 +59,10 @@ type ProviderDescriptor struct {
 	Parallel bool
 	// BoxOptional says that a machine needs no box.
 	BoxOptional bool
+	// Costly says that asking Usable is not free: it starts the program of a
+	// plugin. A machine that names the provider then gets it as its default
+	// without asking, and learns why it cannot be used when it is.
+	Costly bool
 	// Defaultable says that the provider may be chosen for a machine that does
 	// not configure it.
 	Defaultable bool

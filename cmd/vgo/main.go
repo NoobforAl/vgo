@@ -124,7 +124,10 @@ func run(argv []string) int {
 	// is used.
 	plugins := pluginstore.New(pluginstore.Options{Platform: host, Runner: process.Exec{}})
 
-	providers, wireErr := registry(host, scrubber, progress, console.Warn, plugins)
+	// These start their plugins when a machine needs them.
+	external := plugins.Providers()
+	providers, closePlugins, wireErr := registry(host, scrubber, progress, console.Warn, func(line string) { log.Info(line) }, plugins, external)
+	defer closePlugins()
 	if wireErr != nil {
 		fmt.Fprintln(os.Stderr, scrubber.Scrub(wireErr.Error()))
 		return apperr.ExitCode(wireErr)
@@ -138,7 +141,9 @@ func run(argv []string) int {
 	commands := append(machineCommands(providers),
 		doctor.Command(), install.Command(), validate.Command(), verify.Command(),
 		download.Command(), box.Command(), plugincmd.Command(providers, plugins), push.Command(),
-		autocomplete.Command(func() []cli.Command { return app.Commands() }))
+		autocomplete.Command(autocomplete.Sources{
+			Commands: func() []cli.Command { return app.Commands() }, Registry: providers, Plugins: plugins,
+		}))
 	app = cli.NewApp(commands...)
 	// "plugin list" shows these to the user; other commands only log them.
 	for _, warning := range plugincmd.Register(app, plugins, providers, ssh.Connect, guest.Detect) {
@@ -156,6 +161,7 @@ func run(argv []string) int {
 		Scrubber:   scrubber,
 		PluginTypes: config.PluginTypes{
 			Provisioners: plugins.ProvisionerTypes(), SyncedFolders: plugins.FolderTypes(),
+			Providers: providerTypes(external),
 		},
 		Stdin:  os.Stdin,
 		Stdout: os.Stdout,

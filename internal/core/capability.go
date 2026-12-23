@@ -61,6 +61,15 @@ type RsyncPreparer interface {
 	PrepareRsync(ctx context.Context, c Communicator, guestPath string) error
 }
 
+// RsyncRemote is for a guest whose rsync is not started with "sudo rsync".
+type RsyncRemote interface {
+	// RsyncCommand is the command line of rsync in the guest.
+	RsyncCommand() string
+	// RsyncOwner returns the communicator that gives the copied files to their
+	// owner, or nil when they stay the login user's.
+	RsyncOwner(c Communicator) Communicator
+}
+
 // Rebooter restarts the system.
 type Rebooter interface {
 	// Reboot asks for a restart and returns once the old system has gone down

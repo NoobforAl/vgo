@@ -38,7 +38,7 @@ func TestAddHost(t *testing.T) {
 		"no free address": {hosts: "127.0.1.1 a\n127.0.2.1 b\n127.0.3.1 c\n127.0.4.1 d\n127.0.5.1 e\n",
 			hostname: "web", full: true},
 	} {
-		got, ok := addHost(test.hosts, test.hostname, strings.Split(test.hostname, ".")[0])
+		got, ok := addHost(test.hosts, test.hostname, strings.Split(test.hostname, ".")[0], "")
 		if ok == test.full || got != test.want {
 			t.Errorf("%s: %t %q, want %q", name, ok, got, test.want)
 			continue
@@ -46,7 +46,7 @@ func TestAddHost(t *testing.T) {
 		if !ok {
 			continue
 		}
-		again, _ := addHost(got, test.hostname, strings.Split(test.hostname, ".")[0])
+		again, _ := addHost(got, test.hostname, strings.Split(test.hostname, ".")[0], "")
 		if again != got {
 			t.Errorf("%s: a second time %q", name, again)
 		}
@@ -395,7 +395,7 @@ func TestReboot(t *testing.T) {
 		"it stops answering": {rules: []rule{first, {when: "boot_id", stdout: "one\n", times: 2},
 			{when: "boot_id", err: ssh.ErrDisconnected}}, command: "sudo: systemctl reboot"},
 		"it is back already": {rules: []rule{first, {when: "boot_id", stdout: "two\n"}}, command: "sudo: systemctl reboot"},
-		"without systemd": {rules: []rule{{when: "ps -o", status: 1}, first, {when: "boot_id", err: ssh.ErrDisconnected}},
+		"without systemd": {rules: []rule{{when: "/run/systemd", status: 1}, first, {when: "boot_id", err: ssh.ErrDisconnected}},
 			command: "sudo: reboot"},
 		"the command drops": {rules: []rule{first, {when: "systemctl reboot", err: ssh.ErrDisconnected},
 			{when: "boot_id", err: ssh.ErrDisconnected}}, command: "sudo: systemctl reboot"},

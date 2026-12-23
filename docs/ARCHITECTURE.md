@@ -89,7 +89,10 @@ A package is created only when the phase that needs it starts.
 | `internal/pluginhost` | Start a plugin and talk to it | 10 |
 | `internal/pluginstore` | Installed plugins in the vgo home | 10 |
 | `internal/scaffold` | `plugin create` project templates | 10 |
-| `internal/provider/libvirt`, macOS virtualisation | Designed from scratch; nothing to port | 11 |
+| `internal/provider/libvirt` | Runs `virsh`; nothing to port (ADR-050) | 11 |
+| `internal/provider/external` | Providers of plugins (ADR-047) | 10 |
+| `tools/installer` | Windows installer (ADR-043) | 14 |
+| macOS virtualisation | Not started; nothing to port | 11 |
 
 Two names from the original target tree are not used: `internal/util` (the spec
 also forbids catch-all packages) and `internal/cloud` (the hosted service is

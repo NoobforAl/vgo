@@ -8,6 +8,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -36,12 +37,44 @@ func (r *run) vgo(args ...string) (string, error) {
 	r.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.binary, args...)
+	cmd := exec.CommandContext(ctx, r.binary, withAnyDisk(args)...)
 	cmd.Dir, cmd.Env = r.project, r.env
-	started := time.Now()
-	out, err := cmd.CombinedOutput()
-	r.t.Logf("$ vgo %s  (%s)\n%s", strings.Join(args, " "), time.Since(started).Round(time.Second), out)
-	return string(out), err
+	log := &timedLog{started: time.Now()}
+	cmd.Stdout, cmd.Stderr = log, log
+	err := cmd.Run()
+	r.t.Logf("$ vgo %s  (%s, at %s)\n%s", strings.Join(args, " "), time.Since(log.started).Round(time.Second),
+		log.started.Format(time.TimeOnly), log.timed.String())
+	return log.out.String(), err
+}
+
+// withAnyDisk lets machines start on a computer with less free space than their
+// disks could grow to, which the tests never fill.
+func withAnyDisk(args []string) []string {
+	if args[0] != "up" && args[0] != "init" {
+		return args
+	}
+	return slices.Insert(slices.Clone(args), 1, "--ignore-disk-space")
+}
+
+// timedLog keeps output twice: as it came, and with the seconds since the start
+// before each line, so that the log of a test shows where the time went. As
+// Stdout and Stderr of one command it is written to by one goroutine.
+type timedLog struct {
+	started    time.Time
+	out, timed strings.Builder
+	inLine     bool
+}
+
+func (l *timedLog) Write(p []byte) (int, error) {
+	l.out.Write(p)
+	for line := range strings.Lines(string(p)) {
+		if !l.inLine {
+			fmt.Fprintf(&l.timed, "%6.1fs  ", time.Since(l.started).Seconds())
+		}
+		l.timed.WriteString(line)
+		l.inLine = !strings.HasSuffix(line, "\n")
+	}
+	return len(p), nil
 }
 
 func (r *run) ok(args ...string) string {

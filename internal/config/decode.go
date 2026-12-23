@@ -62,6 +62,8 @@ type fragment struct {
 	vbox      []*VirtualBox
 	docker    []*Docker
 	hyperv    []*HyperV
+	libvirt   []*Libvirt
+	plugged   map[string][]map[string]any // the settings of plugin providers
 	pushes    []*pushDef
 	overrides map[string][]*fragment
 }
@@ -77,6 +79,7 @@ func newFragment() *fragment {
 	return &fragment{
 		subs:      map[string]*subMachine{},
 		overrides: map[string][]*fragment{},
+		plugged:   map[string][]map[string]any{},
 	}
 }
 
@@ -95,6 +98,8 @@ func (f *fragment) merge(src *fragment) {
 	f.cfg.SSH.merge(&src.cfg.SSH)
 	winrmFields.merge(&f.cfg.WinRM, &src.cfg.WinRM)
 	rdpFields.merge(&f.cfg.RDP, &src.cfg.RDP)
+	nfsFields.merge(&f.cfg.NFS, &src.cfg.NFS)
+	smbFields.merge(&f.cfg.SMB, &src.cfg.SMB)
 	vagrantFields.merge(&f.cfg.Vagrant, &src.cfg.Vagrant)
 	f.cfg.Trigger.merge(&src.cfg.Trigger)
 
@@ -112,6 +117,10 @@ func (f *fragment) merge(src *fragment) {
 	f.vbox = append(f.vbox, src.vbox...)
 	f.docker = append(f.docker, src.docker...)
 	f.hyperv = append(f.hyperv, src.hyperv...)
+	f.libvirt = append(f.libvirt, src.libvirt...)
+	for name, blocks := range src.plugged {
+		f.plugged[name] = append(f.plugged[name], blocks...)
+	}
 	f.pushes = append(f.pushes, src.pushes...)
 	for name, blocks := range src.overrides {
 		f.overrides[name] = append(f.overrides[name], blocks...)
@@ -165,8 +174,7 @@ func (d *decoder) block(nodes []source.Node, where place) *fragment {
 var namespaces = map[string]string{
 	"winssh":  "not built; Windows guests are reached with the winrm communicator",
 	"windows": "not built",
-	"package": "planned for phase 7", "smb": "planned for phase 6",
-	"nfs": "planned for phase 6", "solaris": "not planned",
+	"package": "planned for phase 7", "solaris": "not planned",
 	"solaris11": "not planned", "smartos": "not planned",
 }
 
@@ -178,7 +186,7 @@ func (d *decoder) unknown(path []string, pos source.Pos) {
 			return
 		}
 	}
-	d.errorf(pos, "unknown configuration key %q; the accepted namespaces are vm, ssh, winrm, rdp and vagrant", name)
+	d.errorf(pos, "unknown configuration key %q; the accepted namespaces are vm, ssh, winrm, rdp, nfs, smb and vagrant", name)
 }
 
 // unsupported vm keys that Vagrant knows.
@@ -210,6 +218,9 @@ func (d *decoder) setting(f *fragment, s source.Setting) {
 			d.errorf(s.Pos, "vm.%s is a method or block, not a setting", name)
 		} else {
 			assign(d, vmFields, &f.cfg.VM, "vm", name, s.Value, s.Pos)
+			if d.fromBox && name == "allowed_synced_folder_types" {
+				d.boxFolderTypes(&f.cfg.VM, s.Pos)
+			}
 		}
 	case d.fromBox && len(p) > 1 && p[0] == "ssh" && slices.Contains(hostSSHSettings, p[len(p)-1]):
 		d.warnf(s.Pos, "config.%s in a box Vagrantfile is ignored, because it acts on this computer; "+
@@ -225,6 +236,13 @@ func (d *decoder) setting(f *fragment, s source.Setting) {
 		assign(d, winrmFields, &f.cfg.WinRM, "winrm", p[1], s.Value, s.Pos)
 	case len(p) == 2 && p[0] == "rdp":
 		assign(d, rdpFields, &f.cfg.RDP, "rdp", p[1], s.Value, s.Pos)
+	case d.fromBox && len(p) == 2 && p[0] == "nfs" && slices.Contains(boxNFSSettings, p[1]):
+		d.warnf(s.Pos, "config.%s in a box Vagrantfile is ignored, because it acts on this computer; "+
+			"set it in your own Vagrantfile", strings.Join(p, "."))
+	case len(p) == 2 && p[0] == "nfs":
+		assign(d, nfsFields, &f.cfg.NFS, "nfs", p[1], s.Value, s.Pos)
+	case len(p) == 2 && p[0] == "smb":
+		assign(d, smbFields, &f.cfg.SMB, "smb", p[1], s.Value, s.Pos)
 	case len(p) == 2 && p[0] == "vagrant":
 		assign(d, vagrantFields, &f.cfg.Vagrant, "vagrant", p[1], s.Value, s.Pos)
 		d.vagrantNotes(&f.cfg.Vagrant, p[1], s.Pos)

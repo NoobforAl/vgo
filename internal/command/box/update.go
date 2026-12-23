@@ -324,7 +324,7 @@ func (s *session) projectBoxes(names []string, provider string, tls download.TLS
 		if err != nil {
 			return nil, err
 		}
-		query := store.Query{Name: vm.Box.V, Providers: []string{actual}}
+		query := store.Query{Name: vm.Box.V, Providers: s.inv.PluginTypes.BoxFormats(actual)}
 		missing := fmt.Sprintf("The box '%s' is not installed for the provider '%s'.", vm.Box.V, actual)
 		if recorded {
 			query = store.Query{

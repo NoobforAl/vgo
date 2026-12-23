@@ -157,6 +157,17 @@ func (p *provider) run(ctx context.Context, s *session, req *core.ContainerRun) 
 		return fmt.Errorf("start the container: %w", err)
 	}
 	started = true
+	if req.TTY {
+		sizing, stop := context.WithCancel(ctx)
+		defer stop()
+		go followSize(sizing, req.Streams, func(ctx context.Context, columns, rows uint) error {
+			_, err := s.api.ContainerResize(ctx, id, client.ContainerResizeOptions{Width: columns, Height: rows})
+			if err != nil {
+				return fmt.Errorf("resize the terminal: %w", err)
+			}
+			return nil
+		})
+	}
 	if err := stream(ctx, attached.HijackedResponse, req.Streams, input, req.TTY); err != nil {
 		return err
 	}

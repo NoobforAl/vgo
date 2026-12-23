@@ -15,6 +15,9 @@ import (
 type Streams struct {
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
+	// Size tells how large the terminal is now, and false when that is not
+	// known. Nil means there is none.
+	Size func() (columns, rows uint, ok bool)
 }
 
 // ContainerCommand is a program to run in a container. No Command means the one

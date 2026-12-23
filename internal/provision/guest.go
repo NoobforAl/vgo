@@ -41,20 +41,30 @@ func (in inside) test(ctx context.Context, line string, sudo bool) (bool, error)
 	return status == 0, err //nolint:wrapcheck // the communicator says what failed
 }
 
-// execute shows what a command prints and makes a status other than 0 an error.
-// What says what the command does, and holds nothing secret.
-func (in inside) execute(ctx context.Context, what, line string, sudo bool) error {
+// stream shows what a command prints and returns its status.
+func (in inside) stream(ctx context.Context, line string, sudo bool) (int, error) {
+	return in.streamTo(ctx, in.ui.Detail, line, sudo)
+}
+
+func (in inside) streamTo(ctx context.Context, say func(string), line string, sudo bool) (int, error) {
 	var mu sync.Mutex
-	stdout := &lineWriter{mu: &mu, say: in.ui.Detail}
-	stderr := &lineWriter{mu: &mu, say: in.ui.Detail}
+	stdout := &lineWriter{mu: &mu, say: say}
+	stderr := &lineWriter{mu: &mu, say: say}
 	status, err := in.t.Communicator.Execute(ctx, core.GuestCommand{
 		Line: line, Sudo: sudo, Stdout: stdout, Stderr: stderr,
 	})
 	stdout.flush()
 	stderr.flush()
+	return status, err //nolint:wrapcheck // the communicator says what failed
+}
+
+// execute shows what a command prints and makes a status other than 0 an error.
+// What says what the command does, and holds nothing secret.
+func (in inside) execute(ctx context.Context, what, line string, sudo bool) error {
+	status, err := in.stream(ctx, line, sudo)
 	switch {
 	case err != nil:
-		return err //nolint:wrapcheck // the communicator says what failed
+		return err
 	case status != 0:
 		return ErrCommand.With("provisioner", label(in.p)).With("what", what).With("status", status)
 	}

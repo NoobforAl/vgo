@@ -62,6 +62,9 @@ type SyncedFolder struct {
 	// TypeOptions are "<type>__<option>" entries, which override the option
 	// when that type is used. See ForType.
 	TypeOptions []source.Entry
+	// TypeFromBox says that the Vagrantfile of a box chose the type, which must
+	// not open a directory outside the project (ADR-034).
+	TypeFromBox bool
 	// Plugin says that a plugin provides the type.
 	Plugin bool
 	// PluginOptions are the "<type>__<option>" entries for plugin types. See
@@ -185,6 +188,7 @@ func (d *decoder) syncedFolder(vm *VM, c source.Call) {
 			f.Type = set("nfs", nfs.Pos)
 		}
 	}
+	f.TypeFromBox = d.fromBox && f.Type.State == Set
 	if guest != "" {
 		f.GuestPath = set(strings.TrimSuffix(guest, "/"), c.Pos)
 	}
@@ -200,7 +204,8 @@ func (d *decoder) syncedFolder(vm *VM, c source.Call) {
 }
 
 // boxFolder takes out of a box's synced folder what would be told to a plugin,
-// which runs on this computer. A folder of a plugin type is ignored as a whole.
+// which runs on this computer, and what opens this computer. A folder of a
+// plugin type is ignored as a whole.
 func (d *decoder) boxFolder(c source.Call) (source.Call, bool) {
 	for _, e := range c.Kwargs {
 		if e.Key != "type" {
@@ -217,6 +222,11 @@ func (d *decoder) boxFolder(c source.Call) (source.Call, bool) {
 		if ok {
 			d.warnf(e.Pos, "%q in a box Vagrantfile is ignored, because a plugin acts on this computer", e.Key)
 		}
+		if !ok && hostFolderOption(e.Key) {
+			d.warnf(e.Pos, "synced_folder.%s in a box Vagrantfile is ignored, because it acts on this computer; "+
+				"set it in your own Vagrantfile", e.Key)
+			return true
+		}
 		return ok
 	})
 	return c, false
@@ -229,8 +239,8 @@ func (d *decoder) folderOption(f *SyncedFolder, e source.Entry) {
 	}
 	if _, ok := folderFields.find(e.Key); ok {
 		assign(d, folderFields, f, "synced_folder", e.Key, e.Value, e.Pos)
-		if e.Key == "bsd__nfs_options" {
-			d.warnf(e.Pos, "bsd__nfs_options only applies to BSD hosts, which vgo does not support")
+		if e.Key == "bsd__nfs_options" && runtime.GOOS != "darwin" {
+			d.warnf(e.Pos, "bsd__nfs_options only applies to macOS hosts")
 		}
 		if password, ok := f.SMBPassword.Get(); ok && e.Key == "smb_password" {
 			d.sensitive = append(d.sensitive, password)
@@ -242,6 +252,9 @@ func (d *decoder) folderOption(f *SyncedFolder, e source.Entry) {
 		if _, ok := folderFields.find(option); ok {
 			assign(d, folderFields, &SyncedFolder{}, "synced_folder", option, e.Value, e.Pos) // checks the type only
 			f.TypeOptions = append(f.TypeOptions, e)
+			if option == "smb_password" && e.Value.Kind == source.String {
+				d.sensitive = append(d.sensitive, e.Value.Str)
+			}
 			return
 		}
 	}
@@ -266,6 +279,9 @@ func (d *decoder) pluginFolderOption(f *SyncedFolder, kind, option string, e sou
 func (v *VM) addSyncedFolder(f *SyncedFolder) {
 	for _, old := range v.SyncedFolders {
 		if old.Name == f.Name {
+			if f.Type.State != Unset {
+				old.TypeFromBox = f.TypeFromBox
+			}
 			folderFields.merge(old, f)
 			old.TypeOptions = append(slices.Clone(old.TypeOptions), f.TypeOptions...)
 			old.PluginOptions = append(slices.Clone(old.PluginOptions), f.PluginOptions...)
@@ -339,7 +355,7 @@ func (c *checker) syncedFolders(folders []*SyncedFolder) {
 			if !f.NFSQuiet.V && (f.Owner.State == Set || f.Group.State == Set) {
 				c.errorf(f.Pos, "NFS synced folders do not support owner or group; remove them or set nfs__quiet")
 			}
-			if f.NFSVersion.V == "4" && f.NFSUDP.V {
+			if strings.HasPrefix(f.NFSVersion.V, "4") && f.NFSUDP.V {
 				c.errorf(f.NFSUDP.Pos, "NFS version 4 does not work over UDP; set nfs_udp to false")
 			}
 		}

@@ -68,10 +68,12 @@ func (c *Communicator) agentSocket(ctx context.Context, conn *connection) (strin
 	return strings.TrimSpace(lines[len(lines)-1]), nil
 }
 
-func (c *Communicator) run(ctx context.Context, conn *connection, command core.GuestCommand) (runResult, error) {
+func (c *Communicator) run(ctx context.Context, conn *connection, command core.GuestCommand) (_ runResult, err error) {
+	answered := untilAnswered(ctx, conn)
+	defer func() { err = answered(err) }()
+
 	var socket string
 	if command.Sudo && conn.forwardAgent {
-		var err error
 		if socket, err = c.agentSocket(ctx, conn); err != nil {
 			return runResult{}, err
 		}
@@ -157,6 +159,7 @@ func (c *Communicator) run(ctx context.Context, conn *connection, command core.G
 		stdout.end = markHead + endTail
 		stderr.begin = "" // a terminal has one stream; this one stays empty
 	}
+	_ = answered(nil) // wait watches ctx itself
 	ended, err := c.wait(ctx, conn, s, strings.NewReader(script.String()), stdout, stderr)
 	// What came before a marker that never showed explains why.
 	stdout.flush()

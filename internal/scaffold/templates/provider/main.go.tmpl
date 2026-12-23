@@ -1,0 +1,171 @@
+// This vgo plugin adds the provider "<%.Name%>", whose machines are containers
+// with an SSH server that the docker program of this computer runs:
+//
+//	config.vm.provider "<%.Name%>" do |p|
+//	  p.image = "my-image-with-sshd"
+//	end
+//
+// It is an example to change into what you need. vgo starts this program when a
+// machine of the provider is used. Run by hand it does nothing.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net"
+	"os/exec"
+	"strconv"
+	"strings"
+
+	"github.com/NoobforAl/vgo/pkg/sdk"
+)
+
+// main is only this line: sdk.Serve talks to vgo until vgo is done.
+func main() {
+	sdk.Serve(plugin())
+}
+
+// plugin is everything this program provides.
+func plugin() sdk.Plugin {
+	return sdk.Plugin{
+		Name:    "<%.Name%>",
+		Version: "0.1.0",
+		Providers: []sdk.ProviderFactory{{
+			Type: "<%.Name%>",
+			New:  func() sdk.Provider { return provider{docker: docker} },
+			// BoxFormats would make vgo download a box and give it to Create.
+			// These machines are made from an image and need none.
+		}},
+	}
+}
+
+// provider runs the machines of "<%.Name%>". It keeps nothing about a machine in
+// memory, because vgo may start this program again between two calls.
+type provider struct {
+	// docker runs the docker program and returns what it printed.
+	docker func(ctx context.Context, args ...string) (string, error)
+}
+
+// Usable returns why this computer cannot run the machines, or nil.
+func (p provider) Usable(ctx context.Context) error {
+	_, err := p.docker(ctx, "version", "--format", "{{.Server.Version}}")
+	return err
+}
+
+// image reads the settings of the "vm.provider" block. It refuses those it does
+// not know, so that a typing error is not ignored.
+func image(settings sdk.Values) (string, error) {
+	for name := range settings {
+		if name != "image" {
+			return "", fmt.Errorf("unknown setting %q; the only one is \"image\"", name)
+		}
+	}
+	image, ok := settings["image"].(string)
+	// A name that starts with "-" would be an option of docker.
+	if !ok || image == "" || strings.HasPrefix(image, "-") {
+		return "", errors.New("\"image\" must be the name of an image with an SSH server")
+	}
+	return image, nil
+}
+
+// Check refuses settings that cannot be carried out, before anything is made.
+func (p provider) Check(_ context.Context, m sdk.ProviderMachine) error {
+	_, err := image(m.Settings())
+	return err
+}
+
+// Create makes the container and leaves it off.
+func (p provider) Create(ctx context.Context, m sdk.ProviderMachine) error {
+	image, err := image(m.Settings())
+	if err != nil {
+		return err
+	}
+	// The name is the ID. It is given to vgo before the container is made, so
+	// that vgo can have it removed whatever happens from here on.
+	id := "<%.Name%>-" + strings.ToLower(rand.Text())
+	if err := m.Created(ctx, id); err != nil {
+		return err
+	}
+	m.Output("Creating the container " + id + " from " + image)
+	_, err = p.docker(ctx, "create", "--name", id, "--publish", "127.0.0.1::22", image)
+	return err
+}
+
+// State says what the container is doing.
+func (p provider) State(ctx context.Context, m sdk.ProviderMachine) (sdk.MachineState, error) {
+	status, err := p.docker(ctx, "container", "inspect", "--format", "{{.State.Status}}", m.ID())
+	switch {
+	case missing(err):
+		return sdk.NotCreated, nil
+	case err != nil:
+		// Not NotCreated: vgo would forget the machine.
+		return "", err
+	}
+	switch status {
+	case "running", "paused", "restarting":
+		return sdk.Running, nil
+	}
+	return sdk.Stopped, nil
+}
+
+// Start starts the container.
+func (p provider) Start(ctx context.Context, m sdk.ProviderMachine) error {
+	_, err := p.docker(ctx, "start", m.ID())
+	return err
+}
+
+// Halt stops the container. Docker kills it if it does not end by itself.
+func (p provider) Halt(ctx context.Context, m sdk.ProviderMachine, force bool) error {
+	if force {
+		_, err := p.docker(ctx, "kill", m.ID())
+		return err
+	}
+	_, err := p.docker(ctx, "stop", m.ID())
+	return err
+}
+
+// Destroy removes the container, also while it runs.
+func (p provider) Destroy(ctx context.Context, m sdk.ProviderMachine) error {
+	_, err := p.docker(ctx, "rm", "--force", "--volumes", m.ID())
+	if missing(err) {
+		return nil
+	}
+	return err
+}
+
+// SSHInfo says which port of this computer leads to the SSH server.
+func (p provider) SSHInfo(ctx context.Context, m sdk.ProviderMachine) (*sdk.SSHInfo, error) {
+	address, err := p.docker(ctx, "port", m.ID(), "22/tcp")
+	if err != nil {
+		return nil, err
+	}
+	host, service, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, fmt.Errorf("docker printed %q as the SSH address", address)
+	}
+	port, err := strconv.Atoi(service)
+	if err != nil {
+		return nil, fmt.Errorf("docker printed %q as the SSH address", address)
+	}
+	return &sdk.SSHInfo{Host: host, Port: port}, nil
+}
+
+// missing reports whether docker failed because there is no such container.
+func missing(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "no such container")
+}
+
+// docker runs the docker program. It ends when ctx does.
+func docker(ctx context.Context, args ...string) (string, error) {
+	var out, said bytes.Buffer
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	// Never leave Stdout as it is: vgo and the plugin talk over it.
+	cmd.Stdout, cmd.Stderr = &out, &said
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("docker %s: %w: %s", args[0], err, strings.TrimSpace(said.String()))
+	}
+	return strings.TrimSpace(out.String()), nil
+}

@@ -9,3 +9,8 @@ import "syscall"
 func Shielded() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Setpgid: true}
 }
+
+// WithoutTerminal puts a program in its own session, which has no terminal.
+func WithoutTerminal() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{Setsid: true}
+}

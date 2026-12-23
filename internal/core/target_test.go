@@ -87,6 +87,7 @@ func TestDefaultProvider(t *testing.T) {
 		priority int
 		unusable bool
 		explicit bool // not defaultable
+		costly   bool // must not be asked whether it is usable
 	}
 	standard := []p{{name: "low", priority: 1}, {name: "beta", priority: 7}, {name: "alpha", priority: 7}}
 	tests := []struct {
@@ -119,6 +120,15 @@ func TestDefaultProvider(t *testing.T) {
 			name:      "not defaultable but configured",
 			providers: []p{{name: "docker", explicit: true}, {name: "b", priority: 9}}, configured: []string{"docker"}, want: "docker",
 		},
+		{
+			name:      "of a plugin, and not configured",
+			providers: []p{{name: "plugged", explicit: true, costly: true}, {name: "b"}}, want: "b",
+		},
+		{
+			name:       "of a plugin, and configured",
+			providers:  []p{{name: "plugged", explicit: true, costly: true}, {name: "b", priority: 9}},
+			configured: []string{"plugged"}, want: "plugged",
+		},
 		{name: "none usable", providers: []p{{name: "a", unusable: true}}, err: core.ErrNoDefaultProvider},
 	}
 	for _, tt := range tests {
@@ -135,6 +145,12 @@ func TestDefaultProvider(t *testing.T) {
 				d.Priority, d.Defaultable = spec.priority, !spec.explicit
 				if spec.unusable {
 					d.Usable = func(context.Context) error { return errBoom }
+				}
+				if d.Costly = spec.costly; d.Costly {
+					d.Usable = func(context.Context) error {
+						t.Error("the provider of a plugin was asked")
+						return nil
+					}
 				}
 				descriptors = append(descriptors, d)
 			}

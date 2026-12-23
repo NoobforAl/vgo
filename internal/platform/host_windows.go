@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -17,6 +18,10 @@ func diskFree(path string) (uint64, error) {
 		return 0, fmt.Errorf("disk space of %q: %w", path, err)
 	}
 	return free, nil
+}
+
+func owner(string) (uid, gid uint32, err error) {
+	return 0, 0, errors.New("files have no numbers of a user and group on Windows")
 }
 
 func isAdmin() (bool, error) {

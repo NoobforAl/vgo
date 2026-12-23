@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"time"
 
@@ -90,7 +91,7 @@ func serve(p Plugin, r io.Reader, w io.Writer) error {
 
 // describe checks the plugin and says what it provides.
 func describe(p Plugin) (pluginproto.Description, error) {
-	d := pluginproto.Description{Protocol: pluginproto.Version, Name: p.Name, Version: p.Version}
+	d := pluginproto.Description{Protocol: pluginproto.Oldest, Name: p.Name, Version: p.Version}
 	if !pluginproto.ValidName(p.Name) {
 		return d, fmt.Errorf("the plugin name %q is not allowed", p.Name)
 	}
@@ -137,6 +138,19 @@ func describe(p Plugin) (pluginproto.Description, error) {
 		}
 		d.SyncedFolders = append(d.SyncedFolders, f.Type)
 	}
+	for _, f := range p.Providers {
+		if err := add("provider", f.Type); err != nil {
+			return d, err
+		}
+		wire, err := describeProvider(f)
+		if err != nil {
+			return d, err
+		}
+		d.Providers = append(d.Providers, wire)
+	}
+	if len(d.Providers) > 0 {
+		d.Protocol = pluginproto.Version
+	}
 	return d, nil
 }
 
@@ -166,6 +180,9 @@ func (s *server) handle(ctx context.Context, method string, data json.RawMessage
 		return s.folder(ctx, method, data)
 	case pluginproto.MethodStream:
 		return s.stream(data)
+	}
+	if strings.HasPrefix(method, "provider.") {
+		return s.provider(ctx, method, data)
 	}
 	return nil, fmt.Errorf("the plugin does not know the call %q", method)
 }

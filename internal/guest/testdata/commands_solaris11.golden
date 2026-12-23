@@ -1,0 +1,12 @@
+sudo: PATH=/usr/xpg4/bin:$PATH:/usr/sbin:/sbin; export PATH
+dladm show-phys -m -p -o link,address
+sudo: PATH=/usr/xpg4/bin:$PATH:/usr/sbin:/sbin; export PATH
+(
+set -e
+ipadm show-if net2 >/dev/null 2>&1 || ipadm create-ip net2 2>/dev/null || ipadm create-if net2
+if ipadm show-addr net2/v4 >/dev/null 2>&1; then ipadm delete-addr net2/v4; fi
+ipadm create-addr -T dhcp net2/v4
+ipadm show-if net1 >/dev/null 2>&1 || ipadm create-ip net1 2>/dev/null || ipadm create-if net1
+if ipadm show-addr net1/v4 >/dev/null 2>&1; then ipadm delete-addr net1/v4; fi
+ipadm create-addr -T static -a 192.168.56.10/24 net1/v4
+)

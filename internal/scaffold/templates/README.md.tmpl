@@ -41,6 +41,23 @@ config.vm.synced_folder "site", "/srv/site", type: "<%.Name%>", "<%.Name%>__owne
 ```
 
 Then run `vgo up` or `vgo reload`.
+<%end%><%if eq .Kind "provider"%>
+In the `Vagrantfile`:
+
+```ruby
+config.vm.provider "<%.Name%>" do |p|
+    p.image = "my-image-with-sshd"
+  end
+```
+
+Then run `vgo up --provider=<%.Name%>`. The example runs a container with the
+`docker` program. The image must start an SSH server on port 22, and have a user
+`vagrant` that takes Vagrant's insecure public key and may use `sudo` without a
+password. vgo replaces that key when the machine is first started. Do not set
+`config.vm.hostname`: a container may not change its own hostname.
+
+Destroy the machines of this provider before you uninstall the plugin. vgo cannot
+reach them without it.
 <%end%>
 ## Remove
 

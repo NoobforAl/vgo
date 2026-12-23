@@ -339,6 +339,9 @@ func (i *importStep) Recover(ctx context.Context, r *action.Run, cause error) {
 
 // remove turns off and deletes a machine, and forgets it.
 func (p *provider) remove(ctx context.Context, s *session, uuid string) error {
+	if err := core.CleanFolders(ctx, p.Folders, s.m); err != nil {
+		return err
+	}
 	s.m.UI().Info("Destroying VM and associated drives...")
 	info, err := s.d.Info(ctx, uuid)
 	switch {

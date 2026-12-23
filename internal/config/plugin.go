@@ -17,6 +17,49 @@ import (
 // one that vgo does not carry out yet.
 type PluginTypes struct {
 	Provisioners, SyncedFolders []string
+	Providers                   []PluginProvider
+}
+
+// PluginProvider is a provider that an installed plugin carries out.
+type PluginProvider struct {
+	Name string
+	// BoxFormats are the formats of the boxes it takes. Without any, its
+	// machines use no box.
+	BoxFormats []string
+}
+
+// ProviderNames returns the names of the providers.
+func (p PluginTypes) ProviderNames() []string {
+	var out []string
+	for _, x := range p.Providers {
+		if !source.BuiltinProvider(x.Name) {
+			out = append(out, x.Name)
+		}
+	}
+	return out
+}
+
+// BoxFormats returns the formats of the boxes a provider takes: its own name,
+// unless it is the provider of a plugin.
+func (p PluginTypes) BoxFormats(provider string) []string {
+	if x, ok := p.provider(provider); ok && len(x.BoxFormats) > 0 {
+		return slices.Clone(x.BoxFormats)
+	}
+	return []string{provider}
+}
+
+func (p PluginTypes) provider(name string) (PluginProvider, bool) {
+	i := slices.IndexFunc(p.Providers, func(x PluginProvider) bool { return x.Name == name })
+	if i < 0 || source.BuiltinProvider(name) {
+		return PluginProvider{}, false
+	}
+	return p.Providers[i], true
+}
+
+// boxless reports whether the machines of a provider use no box.
+func (p PluginTypes) boxless(provider string) bool {
+	x, ok := p.provider(provider)
+	return ok && len(x.BoxFormats) == 0
 }
 
 func (p PluginTypes) provisioner(kind string) bool {
@@ -130,20 +173,35 @@ func pluginValue(v source.Value) (any, error) {
 // x.a.c. Unlike a hash, which is one value, a group merges key by key.
 type settingGroup map[string]any
 
-// pluginSetting writes one setting of a plugin provisioner into settings.
-func (d *decoder) pluginSetting(settings map[string]any, path []string, v source.Value, pos source.Pos) {
+// pluginProvider reads the settings of a block for the provider of a plugin.
+func (d *decoder) pluginProvider(nodes []source.Node) map[string]any {
+	settings := map[string]any{}
+	for _, n := range nodes {
+		s, ok := n.(source.Setting)
+		if !ok || len(s.Path) == 0 {
+			d.errorf(n.Position(), "the provider of a plugin is given settings only; calls and blocks cannot be passed to it")
+			continue
+		}
+		d.pluginSetting("vm.provider", settings, s.Path, s.Value, s.Pos)
+	}
+	return settings
+}
+
+// pluginSetting writes one setting for a plugin into settings. Scope names what
+// is being set.
+func (d *decoder) pluginSetting(scope string, settings map[string]any, path []string, v source.Value, pos source.Pos) {
 	name := strings.Join(path, ".")
 	value, err := pluginValue(v)
 	if err != nil {
 		if v.Pos.Line != 0 {
 			pos = v.Pos
 		}
-		d.errorf(pos, "vm.provision %s: %v", name, err)
+		d.errorf(pos, "%s %s: %v", scope, name, err)
 		return
 	}
 	for i, key := range path {
 		if !utf8.ValidString(key) {
-			d.errorf(pos, "vm.provision: %v", errNotText)
+			d.errorf(pos, "%s: %v", scope, errNotText)
 			return
 		}
 		if i == len(path)-1 {
@@ -156,14 +214,14 @@ func (d *decoder) pluginSetting(settings map[string]any, path []string, v source
 		}
 		group, ok := next.(settingGroup)
 		if !ok {
-			d.errorf(pos, "vm.provision %s: %q is already set to a value", name, strings.Join(path[:i+1], "."))
+			d.errorf(pos, "%s %s: %q is already set to a value", scope, name, strings.Join(path[:i+1], "."))
 			return
 		}
 		settings = group
 	}
 	last := path[len(path)-1]
 	if _, ok := settings[last].(settingGroup); ok {
-		d.errorf(pos, "vm.provision %s: settings below %q were already written", name, name)
+		d.errorf(pos, "%s %s: settings below %q were already written", scope, name, name)
 		return
 	}
 	settings[last] = value
@@ -179,7 +237,7 @@ func (d *decoder) pluginOptions(settings map[string]any, kwargs []source.Entry, 
 			options = append(options, e)
 			continue
 		}
-		d.pluginSetting(settings, []string{e.Key}, e.Value, e.Pos)
+		d.pluginSetting("vm.provision", settings, []string{e.Key}, e.Value, e.Pos)
 	}
 	if b == nil {
 		return options
@@ -198,7 +256,7 @@ func (d *decoder) pluginOptions(settings map[string]any, kwargs []source.Entry, 
 			d.errorf(s.Pos, "the type of a provisioner is written on the vm.provision call, not in its block")
 			continue
 		}
-		d.pluginSetting(settings, s.Path, s.Value, s.Pos)
+		d.pluginSetting("vm.provision", settings, s.Path, s.Value, s.Pos)
 	}
 	return options
 }

@@ -179,6 +179,9 @@ func (p *provider) forcedHalt() action.Step {
 // in the data directory, which goes with the ID.
 func (p *provider) destroy() action.Step {
 	return step("destroy", func(ctx context.Context, _ *action.Run, s *session) error {
+		if err := core.CleanFolders(ctx, p.Folders, s.m); err != nil {
+			return err
+		}
 		s.m.UI().Info("Destroying VM and associated drives...")
 		if err := p.power(ctx, s.m.ID(), powerDelete); err != nil {
 			return fmt.Errorf("delete the machine: %w", err)

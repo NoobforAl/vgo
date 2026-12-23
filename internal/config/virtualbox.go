@@ -82,17 +82,29 @@ func (d *decoder) provider(f *fragment, c source.Call, where place) {
 	}
 	// A box's publisher writes blocks for many providers, and its user cannot
 	// change them, so a box's Vagrantfile gets no warnings about these.
-	if c.Block.Skipped || !slices.Contains(source.KnownProviders, name) {
+	_, plugged := d.plugins.provider(name)
+	if plugged && d.fromBox {
+		// A plugin runs on this computer, and a box must not choose what it is
+		// told. The override goes too: it is written for that provider.
+		d.warnf(c.Pos, "the block of provider %q in a box Vagrantfile is ignored, because a plugin runs on this computer; "+
+			"set it in your own Vagrantfile", name)
+		return
+	}
+	if c.Block.Skipped || !plugged && !slices.Contains(source.KnownProviders, name) {
 		if where != inBox {
 			d.warnf(c.Pos, "provider %q is not supported; its block is ignored", name)
 		}
 		return
 	}
 	switch {
+	case plugged:
+		f.plugged[name] = append(f.plugged[name], d.pluginProvider(c.Block.Body))
 	case name == "virtualbox":
 		f.vbox = append(f.vbox, d.virtualBox(c.Block.Body))
 	case name == "hyperv":
 		f.hyperv = append(f.hyperv, d.hyperV(c.Block.Body))
+	case name == "libvirt":
+		f.libvirt = append(f.libvirt, d.libvirt(c.Block))
 	case d.fromBox:
 		// A box is downloaded from others. Settings of docker could hand a
 		// container this computer: volumes, privileged, create_args.

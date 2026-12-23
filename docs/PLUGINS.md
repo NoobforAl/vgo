@@ -1,6 +1,6 @@
 # Writing a vgo plugin
 
-A plugin is a program written in Go that adds something to vgo. It can add three
+A plugin is a program written in Go that adds something to vgo. It can add four
 things:
 
 | Kind | What the user gets |
@@ -8,6 +8,7 @@ things:
 | command | a new command: `vgo <name>` |
 | provisioner | a new type for `config.vm.provision` |
 | synced folder | a new `type:` for `config.vm.synced_folder` |
+| provider | a new kind of machine for `config.vm.provider` |
 
 One program can add several of them.
 
@@ -23,7 +24,7 @@ You need Go (https://go.dev/dl/).
 vgo plugin create hello --type command
 ```
 
-`--type` is `command`, `provisioner` or `synced-folder`. vgo makes the directory
+`--type` is `command`, `provisioner`, `synced-folder` or `provider`. vgo makes the directory
 `hello` with `go.mod`, `main.go`, `main_test.go` and `README.md`. The directory
 must be empty or not exist.
 
@@ -232,6 +233,73 @@ the key in quotes if the type has a `-` in its name. Options such as `owner:` or
 `mount_options:` without the prefix are refused for a plugin type, because the
 plugin would not get them.
 
+## A provider
+
+A provider makes and runs machines. You write what is special about them, and vgo
+does the rest: it locks the machine, keeps its ID, waits for SSH, replaces the
+insecure key, copies rsync folders and runs the provisioners.
+
+```go
+type Provider interface {
+	Usable(ctx context.Context) error
+	Check(ctx context.Context, m sdk.ProviderMachine) error
+	State(ctx context.Context, m sdk.ProviderMachine) (sdk.MachineState, error)
+	Create(ctx context.Context, m sdk.ProviderMachine) error
+	Start(ctx context.Context, m sdk.ProviderMachine) error
+	Halt(ctx context.Context, m sdk.ProviderMachine, force bool) error
+	Destroy(ctx context.Context, m sdk.ProviderMachine) error
+	SSHInfo(ctx context.Context, m sdk.ProviderMachine) (*sdk.SSHInfo, error)
+}
+```
+
+Add it to the plugin:
+
+```go
+Providers: []sdk.ProviderFactory{
+	{Type: "myvm", New: func() sdk.Provider { return provider{} }},
+},
+```
+
+`vgo plugin create myvm --type provider` writes a provider that works: it runs a
+container with an SSH server.
+
+- `Usable` says why this computer cannot run the machines, or returns `nil`.
+- `Check` refuses wrong settings (`m.Settings()`), also those you do not know.
+  It must change nothing.
+- `Create` makes the machine and leaves it off. Give its ID to `m.Created` as
+  early as you can. Best: choose the ID yourself and call `Created` before you
+  make anything. Then vgo can clean up after a crash.
+- `State` returns `sdk.NotCreated`, `sdk.Stopped`, `sdk.Running` or
+  `sdk.Suspended`. After `NotCreated` vgo forgets the machine. If you cannot find
+  out, return an error.
+- `Halt` returns when the machine is off. vgo does not shut the guest down for
+  you.
+- `Destroy` must also work if the machine runs, or is not there any more.
+- `SSHInfo` returns `nil` while the address is not known. vgo asks again. Without
+  a key vgo uses Vagrant's insecure key and replaces it.
+- `New` must do nothing but return the provider.
+- Keep nothing in memory. Put files about a machine into `m.DataDir()`, with
+  names that start with `plugin-`. The directory is there from `Create` on and
+  goes with the machine.
+- Stop when `ctx` ends. vgo ends your program some seconds later. Work that takes
+  long must call `m.Output` at least every 30 minutes.
+
+**More abilities.** Your type can also have the methods of these interfaces:
+
+| Interface | What works then |
+|---|---|
+| `sdk.Suspender` | `vgo suspend`, `vgo resume` |
+| `sdk.Snapshotter` | `vgo snapshot` |
+| `sdk.PortForwarder` | `forwarded_port` networks (`m.Ports()`), `vgo port` |
+
+**Boxes.** Without `BoxFormats` the machines need no box. With
+`BoxFormats: []string{"virtualbox"}` vgo requires a box of that format, installs
+it, and `m.Box().Dir` is its directory during `Create`. A box comes from someone
+else: do not run its files on the host.
+
+**Names.** `virtualbox`, `docker`, `hyperv`, `libvirt`, `vmware_desktop`,
+`vmware_fusion`, `vmware_workstation` and `parallels` cannot be used.
+
 ## Testing
 
 `sdk.Env` and `sdk.Machine` are interfaces. Your test can give the plugin a fake
@@ -256,7 +324,6 @@ func (m *fakeMachine) Execute(ctx context.Context, c sdk.GuestCommand) (int, err
 
 ## What is not supported
 
-- **Providers.** A plugin cannot add a new kind of virtual machine.
 - **Clean-up calls.** vgo does not call your plugin when a machine is destroyed.
 - **Vagrant plugins.** Ruby plugins do not work in vgo, and vgo plugins do not
   work in Vagrant.
@@ -264,5 +331,5 @@ func (m *fakeMachine) Execute(ctx context.Context, c sdk.GuestCommand) (int, err
   installed plugins cannot provide the same one.
 - **`vgo cap`.** vgo has no list of named capabilities.
 
-The plugin protocol has a version. If a new vgo changes it, build the plugin
-again with the new `pkg/sdk`.
+The plugin protocol has a version. This vgo takes plugins of protocol 2 and 3. If
+a new vgo stops taking yours, build it again with the new `pkg/sdk`.

@@ -125,6 +125,12 @@ var (
 	ErrDiskSpace = apperr.New("machine_disk_space",
 		"Not enough free disk space at %{path}: about %{need} may be needed and %{free} is\n"+
 			"free. Free some space, or pass --ignore-disk-space to continue anyway.")
+	ErrNFSNoHostOnly = vagrantError("nfs_no_host_only_network", "NFSNoHostonlyNetwork",
+		"NFS synced folders need a host-only network, in which this computer has an address\n"+
+			"too. Add a private network to the machine, for example:\n\n"+
+			"  config.vm.network \"private_network\", ip: \"192.168.56.10\"")
+	ErrNFSNoAddress = vagrantError("nfs_no_address", "NFSNoGuestIP",
+		"NFS synced folders need the addresses of this computer and of the machine: %{reason}.")
 )
 
 func vagrantError(code apperr.Code, class, message string) *apperr.Error {

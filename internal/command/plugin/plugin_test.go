@@ -248,7 +248,8 @@ func TestCreate(t *testing.T) {
 	}{
 		{[]string{"create", "../up", "--type", "command"}, scaffold.ErrName},
 		{[]string{"create", "up", "--type", "command"}, scaffold.ErrBuiltin},
-		{[]string{"create", "x", "--type", "provider"}, scaffold.ErrKind},
+		{[]string{"create", "x", "--type", "guest"}, scaffold.ErrKind},
+		{[]string{"create", "libvirt", "--type", "provider"}, scaffold.ErrBuiltin},
 		{[]string{"create", "x", "--type", "command", "--sdk", ""}, scaffold.ErrSDK},
 		{[]string{"create", "x", "--type", "command", "--sdk", "nowhere"}, scaffold.ErrSDK},
 	} {

@@ -99,10 +99,15 @@ For what is not built yet:
 |---|---|---|
 | WinRM | `masterzen/winrm` (Apache-2.0, 79 commits) | Use it. It has no release tags, so a commit is pinned, and it brings `jcmturner/gokrb5`, which has had no commit since July 2024 |
 | Copying files over WinRM | `packer-community/winrmcp` | No: no commit since 2022 |
-| libvirt | `digitalocean/go-libvirt` (Apache-2.0, 16 commits) | Use it: pure Go; the official binding needs CGO |
+| libvirt | `digitalocean/go-libvirt` (Apache-2.0, 16 commits) | Not used: vgo runs `virsh` (ADR-050). The provider needs `virsh` and a running libvirt with QEMU |
 
 Kept as our own code:
 
+- The lines of `/etc/exports`. A search found `johanneswuerbach/nfsexports`,
+  `Bowery/exportfs` and one inside `katsew/docker-nfs`. They are small, and by their
+  descriptions they cover part of this only; their source was not reviewed. vgo writes
+  the lines itself, because the escaping of paths and the use of sudo decide the
+  safety here, and checks the result against the table of `exportfs`.
 - The disc image for cloud-init (about 200 lines). `diskfs/go-diskfs` is active
   and can write Joliet, but brings about a dozen modules for one small file.
   `kdomanski/iso9660` has had no commit since January 2024.
@@ -160,6 +165,19 @@ not build with. Run it with `make release-snapshot`.
 
 `golangci-lint` v2.14.0 is installed separately (`make tools`). It is GPL-3.0: it
 only runs on the code and nothing from it is linked or shipped.
+
+WiX Toolset (`wix` 5.0.2, MS-RL, released 2024-10-05) builds the Windows
+installers. It is a .NET tool pinned in `tools/installer/.config/dotnet-tools.json`
+and is taken from nuget.org. MS-RL is not on the allow list for dependencies; that
+list is for code in vgo, and nothing of WiX is linked or shipped. Its security
+support ended on 2026-02-05; ADR-043 says why it is used and when to go to WiX 7.
+No Go module was added: `golang.org/x/sys` was there already.
+
+## Addresses used by provisioners
+
+Only when a project asks for Chef, Salt or CFEngine: `omnitruck.chef.io`, `omnitruck.cinc.sh` and
+`cfengine-package-repos.s3.amazonaws.com` (from the machine), and
+`github.com/saltstack/salt-bootstrap` (from the computer).
 
 ## Rules
 

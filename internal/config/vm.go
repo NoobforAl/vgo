@@ -61,6 +61,11 @@ type VM struct {
 	// Docker and HyperV are never nil after Resolve.
 	Docker *Docker
 	HyperV *HyperV
+	// Libvirt is never nil after Resolve.
+	Libvirt *Libvirt
+	// ProviderSettings are the settings of the active provider if a plugin
+	// carries it out, as Provisioner.Settings. The plugin judges them.
+	ProviderSettings map[string]any
 }
 
 var vmFields = fields[VM]{
@@ -145,8 +150,9 @@ func (f *fragment) finalize(env *Environment) *Config {
 	fallback(&v.UsablePortRange, PortRange{Lo: 2200, Hi: 2250})
 
 	v.finalizeNetworks(env.provider)
-	v.finalizeSyncedFolders(env.plugins)
+	// Provisioners such as chef_solo add synced folders.
 	v.finalizeProvisioners(env)
+	v.finalizeSyncedFolders(env.plugins)
 	for _, x := range v.Disks {
 		x.finalize(env.provider)
 	}
@@ -155,10 +161,20 @@ func (f *fragment) finalize(env *Environment) *Config {
 	v.VirtualBox = compileVirtualBox(f.vbox)
 	v.Docker = compileDocker(f.docker)
 	v.HyperV = compileHyperV(f.hyperv)
+	v.Libvirt = compileLibvirt(env, f.libvirt)
+	if _, ok := env.plugins.provider(env.provider); ok {
+		settings := map[string]any{}
+		for _, block := range f.plugged[env.provider] {
+			settings = mergeSettings(settings, block)
+		}
+		v.ProviderSettings = plainSettings(settings)
+	}
 
 	cfg.SSH.finalize()
 	cfg.WinRM.finalize()
 	cfg.RDP.finalize()
+	cfg.NFS.finalize()
+	cfg.SMB.finalize()
 	// Scrubbed from everything vgo prints. The password every box has is not.
 	if cfg.UsesWinRM() {
 		if p := cfg.WinRM.Password.V; p != "" && p != defaultWinRMPassword {
@@ -194,7 +210,7 @@ var hostnamePattern = regexp.MustCompile(`(?i)^[a-z0-9][-.a-z0-9]*$`)
 func (c *checker) vm(v *VM) {
 	box, hasBox := v.Box.Get()
 	switch {
-	case !hasBox && c.env.provider != "docker":
+	case !hasBox && c.env.provider != "docker" && !c.env.plugins.boxless(c.env.provider):
 		c.errorf(v.Box.Pos, `vm.box is required: set the name of a box, for example "generic/alpine319"`)
 	case hasBox && box == "":
 		c.errorf(v.Box.Pos, "vm.box must not be empty")
@@ -254,6 +270,8 @@ func (c *checker) vm(v *VM) {
 		c.docker(v)
 	case c.env.provider == "hyperv":
 		c.hyperV(v)
+	case c.env.provider == "libvirt":
+		c.libvirt(v)
 	}
 	c.provisioners(v.Provisioners)
 }

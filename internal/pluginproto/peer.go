@@ -35,6 +35,10 @@ type cancelParams struct {
 // ErrClosed reports that the other side is gone.
 var ErrClosed = errors.New("the plugin connection is closed")
 
+// ErrUnanswered reports a call that was cancelled and that the other side went
+// on with all the same.
+var ErrUnanswered = errors.New("the plugin did not stop when it was told to")
+
 // RemoteError is an error the other side answered with.
 type RemoteError struct{ Message string }
 
@@ -177,7 +181,8 @@ func (p *Peer) Err() error {
 }
 
 // Call asks the other side for method and stores the answer in result, which may
-// be nil. When ctx ends the other side is told to stop.
+// be nil. When ctx ends the other side is told to stop. The error then matches
+// ErrUnanswered if it did not within a grace time.
 func (p *Peer) Call(ctx context.Context, method string, params, result any) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("call %s: %w", method, err)
@@ -207,6 +212,7 @@ func (p *Peer) Call(ctx context.Context, method string, params, result any) erro
 	case late := <-answered:
 		_ = late // the call is given up, so what it came to changes nothing
 	case <-timer.C:
+		return fmt.Errorf("call %s: %w: %w", method, ctx.Err(), ErrUnanswered)
 	}
 	return fmt.Errorf("call %s: %w", method, ctx.Err())
 }

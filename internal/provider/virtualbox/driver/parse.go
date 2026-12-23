@@ -22,6 +22,8 @@ type Info struct {
 	NICs map[int]string
 	// MACs maps an adapter number to its address, twelve hexadecimal digits.
 	MACs map[int]string
+	// HostOnly holds the host-only adapter each adapter is attached to.
+	HostOnly map[int]string
 	// Shares holds the names of the permanent shared folders.
 	Shares                []string
 	Forwards              []Forward
@@ -71,14 +73,15 @@ type Forward struct {
 }
 
 var (
-	nicKey   = regexp.MustCompile(`^nic(\d+)$`)
-	macKey   = regexp.MustCompile(`^macaddress(\d+)$`)
-	shareKey = regexp.MustCompile(`^SharedFolderNameMachineMapping\d+$`)
+	nicKey      = regexp.MustCompile(`^nic(\d+)$`)
+	macKey      = regexp.MustCompile(`^macaddress(\d+)$`)
+	hostOnlyKey = regexp.MustCompile(`^hostonlyadapter(\d+)$`)
+	shareKey    = regexp.MustCompile(`^SharedFolderNameMachineMapping\d+$`)
 )
 
 // ParseInfo reads the output of "showvminfo --machinereadable".
 func ParseInfo(output string) Info {
-	info := Info{NICs: map[int]string{}, MACs: map[int]string{}}
+	info := Info{NICs: map[int]string{}, MACs: map[int]string{}, HostOnly: map[int]string{}}
 	// The rules follow the adapter they belong to.
 	adapter := 0
 	// The media are named after their controller, so they are read at the end.
@@ -115,6 +118,11 @@ func ParseInfo(output string) Info {
 			// The pattern leaves only digits.
 			if n, err := strconv.Atoi(key[len("macaddress"):]); err == nil {
 				info.MACs[n] = value
+			}
+		case hostOnlyKey.MatchString(key):
+			// The pattern leaves only digits.
+			if n, err := strconv.Atoi(key[len("hostonlyadapter"):]); err == nil {
+				info.HostOnly[n] = unescape(value)
 			}
 		case shareKey.MatchString(key):
 			info.Shares = append(info.Shares, value)

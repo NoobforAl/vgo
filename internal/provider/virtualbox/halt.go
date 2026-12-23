@@ -212,6 +212,9 @@ func (p *provider) forcedHalt() action.Step {
 // destroy deletes the machine whose ID vgo recorded, and no other.
 func (p *provider) destroy() action.Step {
 	return step("destroy", func(ctx context.Context, _ *action.Run, s *session) error {
+		if err := core.CleanFolders(ctx, p.Folders, s.m); err != nil {
+			return err
+		}
 		s.m.UI().Info("Destroying VM and associated drives...")
 		// Read first: the record goes with the data of the machine. One that
 		// cannot be read does not keep the machine from being destroyed.

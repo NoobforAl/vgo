@@ -5,13 +5,24 @@ package rubyfile
 // skipBlock passes over a block without reading it: the cursor is on its "do"
 // or "{" and ends after the matching "end" or "}". The body may be any Ruby, so
 // only what opens and closes blocks is looked at.
-func (p *parser) skipBlock() error {
+func (p *parser) skipBlock() error { return p.skip("") }
+
+// skipStatement passes over one statement of a block that ends with term: up to
+// the end of its line, or of the last block it opened.
+func (p *parser) skipStatement(term string) error { return p.skip(term) }
+
+// skip is skipBlock without a term and skipStatement with one.
+func (p *parser) skip(term string) error {
 	open := p.peek()
 	var braces []bool // one per open block: true for "{"
 	loopDo := false   // the next "do" belongs to a while, until or for
 	var prev token
 	prev.kind = tNewline
 	for {
+		if at := p.peek(); term != "" && len(braces) == 0 &&
+			(at.kind == tNewline || at.is(term) || at.word(term) && !prev.is(".")) {
+			return nil
+		}
 		t := p.next()
 		switch {
 		case t.kind == tEOF:
@@ -50,7 +61,7 @@ func (p *parser) skipBlock() error {
 		case t.text == "def" && !p.endlessMethod():
 			braces = append(braces, false)
 		}
-		if len(braces) == 0 {
+		if term == "" && len(braces) == 0 {
 			return nil
 		}
 		prev = t

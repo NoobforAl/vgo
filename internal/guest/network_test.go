@@ -128,7 +128,7 @@ func TestConfigureNetworks(t *testing.T) {
 		"debian_netplan":   {Ubuntu, []rule{list, {when: "nmcli -t d show", status: 1}}},
 		"debian_netplannm": {Ubuntu, []rule{list, {when: "is-active systemd-networkd", status: 3}}},
 		"debian_networkd":  {Debian, no("command -v netplan")},
-		"debian_ifupdown":  {Debian, no("grep -q systemd")},
+		"debian_ifupdown":  {Debian, no("/run/systemd")},
 		"redhat_ifcfg":     {CentOS, []rule{list, {when: "nmcli -t d show 'eth1'", status: 1}}},
 		"redhat_nm":        {Fedora, append(no("ifcfg-*"), rule{when: "UUID,DEVICE", stdout: "u-1:eth0\nu-2:eth1\nu-3:\n"})},
 		"amazon_networkd":  {Amazon, no("command -v netplan")},

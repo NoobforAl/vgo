@@ -44,6 +44,22 @@ var (
 	ErrAnsibleVersion = apperr.New("ansible_version_mismatch",
 		"The provisioner %{provisioner}: version %{required} of Ansible is asked for, and %{current} is "+
 			"installed %{where}.")
+	// ErrFolders: a synced folder that a provisioner needs is not in the machine.
+	ErrFolders = apperr.New("provisioner_folder_missing",
+		"The provisioner %{provisioner}: the synced folder %{path} is not in the machine. The provisioner was "+
+			"probably added after the machine was started; \"vgo reload\" sets up the folders.")
+	ErrToolMissing = apperr.New("provisioner_program_missing",
+		"The provisioner %{provisioner}: the program %{program} was not found in the machine. %{advice}")
+	// ErrSalt: the salt command ends with status 0 also when it reaches nobody.
+	ErrSalt = apperr.New("salt_no_answer",
+		"The provisioner %{provisioner} could not %{what}: %{reason}.")
+	ErrChefLicense = apperr.New("chef_license_needed",
+		"The provisioner %{provisioner}: Chef is not in the machine, and Progress gives its packages only to "+
+			"holders of a license ID. Set license_id, or use Cinc, the free build of the same program: "+
+			"product = \"cinc\".")
+	ErrChefConverge = apperr.New("chef_no_convergence",
+		"The provisioner %{provisioner}: Chef did not complete; it ended with status %{status}. "+
+			"The output above says why.%{hint}")
 	// ErrBadExit: a script ended with a status other than 0.
 	ErrBadExit = apperr.New("ssh_bad_exit_status",
 		"The SSH command responded with a non-zero exit status (%{status}). vgo\n"+
