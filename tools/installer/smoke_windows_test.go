@@ -10,16 +10,37 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-func TestCheckPathAdded(t *testing.T) {
-	state := func(path string, kind uint32) userState {
-		s := userState{installFolder: `C:\vgo`, pathType: kind}
-		if kind != 0 {
-			for _, u := range utf16.Encode([]rune(path + "\x00")) {
-				s.path = binary.LittleEndian.AppendUint16(s.path, u)
-			}
+// state is a user with that Path, or none when kind is 0.
+func state(path string, kind uint32) userState {
+	s := userState{installFolder: `C:\vgo`, pathType: kind}
+	if kind != 0 {
+		for _, u := range utf16.Encode([]rune(path + "\x00")) {
+			s.path = binary.LittleEndian.AppendUint16(s.path, u)
 		}
-		return s
 	}
+	return s
+}
+
+func TestComparePath(t *testing.T) {
+	for _, c := range []struct {
+		name        string
+		before, now userState
+		ok          bool
+	}{
+		{"the same", state(`C:\a;`, registry.SZ), state(`C:\a;`, registry.SZ), true},
+		{"the last semicolon is gone", state(`C:\a;`, registry.SZ), state(`C:\a`, registry.SZ), true},
+		{"a semicolon more", state(`C:\a`, registry.SZ), state(`C:\a;`, registry.SZ), false},
+		{"an entry lost", state(`C:\a;C:\b;`, registry.SZ), state(`C:\a`, registry.SZ), false},
+		{"type changed", state(`C:\a;`, registry.EXPAND_SZ), state(`C:\a`, registry.SZ), false},
+		{"Path left behind", state("", 0), state("", registry.SZ), false},
+	} {
+		if err := c.before.compare(c.now); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+func TestCheckPathAdded(t *testing.T) {
 	for _, c := range []struct {
 		name        string
 		before, now userState

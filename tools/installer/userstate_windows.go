@@ -124,7 +124,7 @@ func listTree(dir string) (map[string]string, error) {
 // compare returns an error for each thing that is not as it was in s.
 func (s userState) compare(now userState) error {
 	var errs []error
-	if s.pathType != now.pathType || !bytes.Equal(s.path, now.path) {
+	if !s.samePath(now) {
 		errs = append(errs, fmt.Errorf("the user's Path is not as before: type %d, %d bytes; it was type %d, %d bytes",
 			now.pathType, len(now.path), s.pathType, len(s.path)))
 	}
@@ -138,6 +138,13 @@ func (s userState) compare(now userState) error {
 		errs = append(errs, errors.New(".vgo.d changed"))
 	}
 	return errors.Join(errs...)
+}
+
+// samePath reports whether Path is as it was in s. Windows Installer drops a
+// semicolon at the end of the old one, which has no meaning.
+func (s userState) samePath(now userState) bool {
+	return s.pathType == now.pathType && (bytes.Equal(s.path, now.path) ||
+		decodeUTF16(now.path) == strings.TrimSuffix(decodeUTF16(s.path), ";"))
 }
 
 // checkPathAdded checks that now has the install folder at the end of Path,
