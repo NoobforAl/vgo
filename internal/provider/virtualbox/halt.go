@@ -33,7 +33,8 @@ func (p *provider) stopSteps() action.Chain {
 
 // destroyChain is Vagrant's action_destroy. The command asks the user first.
 func (p *provider) destroyChain() action.Chain {
-	return append(p.haltChain(), p.destroy())
+	chain := action.Chain{p.prepareExisting("prepare_halt"), p.refuseClones()}
+	return append(append(chain, p.stopSteps()...), p.destroy())
 }
 
 // openExisting opens a session for a machine that is there, and returns its

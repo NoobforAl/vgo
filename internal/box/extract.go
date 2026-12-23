@@ -95,7 +95,8 @@ func (p *plan) add(e entry, body io.Reader) error {
 		}
 		return unsafeEntry(e.name, "it has no name")
 	}
-	if strings.EqualFold(name, checksumsFile) {
+	// A master record of a box could name any machine of the user.
+	if strings.EqualFold(name, checksumsFile) || strings.EqualFold(name, MasterFile) {
 		return unsafeEntry(e.name, "vgo keeps its own record under that name")
 	}
 	for parent := path.Dir(name); parent != "."; parent = path.Dir(parent) {

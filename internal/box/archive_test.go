@@ -93,6 +93,7 @@ func TestHostileArchives(t *testing.T) {
 		{"through a link", tarred(link("d", "."), file("d/evil", "x")), box.ErrUnsafeArchive},
 		{"link after its use", tarred(file("d/evil", "x"), link("d", "..")), box.ErrUnsafeArchive},
 		{"vgo's record", tarred(file("vgo-checksums.json", "{}")), box.ErrUnsafeArchive},
+		{"a master VM", tarred(file("VirtualBox_master.json", "{}")), box.ErrUnsafeArchive},
 		{"zip dot dot", zipped(file("../evil", "x")), box.ErrUnsafeArchive},
 		{"zip absolute", zipped(file("/evil", "x")), box.ErrUnsafeArchive},
 		{"zip symlink out", zipped(link("l", "../../x")), box.ErrUnsafeArchive},

@@ -101,7 +101,9 @@ func checkFile(ctx context.Context, root *os.Root, name string, want fileRecord)
 }
 
 // ownFile reports whether vgo itself put the file into a box directory.
-func ownFile(name string) bool { return name == checksumsFile || name == updateCheckFile }
+func ownFile(name string) bool {
+	return name == checksumsFile || name == updateCheckFile || name == MasterFile
+}
 
 // boxFiles returns the files of a box directory, slash separated and sorted,
 // without vgo's own.

@@ -54,12 +54,6 @@ func (p *provider) unsupported(cfg *config.Config, vbox string) ([]string, error
 	unsupportedDisks(vm, add)
 	unsupportedCloudInit(vm, add)
 	if vb := vm.VirtualBox; vb != nil {
-		if vb.LinkedClone.V {
-			add(vb.LinkedClone.Pos, "virtualbox.linked_clone")
-		}
-		if _, ok := vb.LinkedCloneSnapshot.Get(); ok {
-			add(vb.LinkedCloneSnapshot.Pos, "virtualbox.linked_clone_snapshot")
-		}
 		if vb.DestroyUnusedNetworks.V {
 			add(vb.DestroyUnusedNetworks.Pos, "virtualbox.destroy_unused_network_interfaces")
 		}

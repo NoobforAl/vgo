@@ -441,7 +441,7 @@ when a later step (network, folder, provisioner) fails; Ctrl-C still removes it.
 
 **Not supported.** Network options `hostname`, `use_dhcp_assigned_default_route`,
 `ip6`, `alias` and `subnet`; DHCP over IPv6; forwarded ports and NAT anywhere but
-adapter 1; `base_address`; linked clones; network setup on a Linux that vgo does
+adapter 1; `base_address`; network setup on a Linux that vgo does
 not recognise; host-only networks with VirtualBox 7 on macOS.
 
 ## ADR-034 What a box may set
@@ -1460,6 +1460,40 @@ the shared parts.
 
 Limit: if the user removes the machine with `virsh undefine`, vgo sees no machine
 any more, and its disk volume stays in the pool.
+
+## ADR-051 Linked clones on VirtualBox (Accepted: requested)
+
+Context: with `linked_clone`, Vagrant imports a box once as a "master" and makes the
+machines as clones that store only their changes. The disk of the master is part of
+every clone.
+
+Decision: as Vagrant, with these rules.
+
+- **One master for each installed box** (name, version, provider, architecture).
+  `virtualbox_master.json` in the directory of the box names it. The master is never
+  started, and is called `<box>_vgo_master_<time>_<number>`.
+- **One lock** covers looking for the master, making it, its snapshot, and the clone.
+  It works between processes. Vagrant takes one lock by the name of the box and
+  another for the snapshot.
+- **vgo never deletes a master that is finished**, not with the last clone and not
+  with the box. Vagrant does not either. The user can delete it in VirtualBox once
+  no clone is left; the next `up` makes a new one.
+- **A master that is not finished is removed.** Its name is recorded before the
+  import and its ID only after the snapshot, and clones are made only after that. A
+  record without an ID is what a killed run left, and nothing depends on it.
+- **`destroy` refuses a machine that has linked clones**, before it is turned off.
+  VirtualBox does not protect them: it keeps the disk but unregisters the machine
+  the disk belongs to. This can only happen when somebody cloned a machine of vgo by
+  hand.
+- **A box may not contain `virtualbox_master.json`.** It could name any machine of
+  the user. vgo also deletes only a machine whose name has the mark of a master.
+- `linked_clone_snapshot` names another snapshot of the master. If it is missing it
+  is made, as in Vagrant.
+- The disk of a clone cannot be resized. `config.vm.disk` puts a full, larger copy
+  in its place, which no longer shares the disk of the master.
+- The check of the free disk space counts the box twice when there is no master yet.
+
+Consequences: the master stays after `vgo box remove`, and takes the space of the box.
 
 ## Open questions
 

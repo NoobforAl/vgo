@@ -265,18 +265,11 @@ func (i *importStep) Call(ctx context.Context, r *action.Run, next action.Next) 
 	}
 	i.s = s
 	s.phase("Importing the box")
-	s.m.UI().Info(fmt.Sprintf("Importing base box '%s'...", s.box.Name))
-
-	ovf := filepath.Join(s.box.Dir, appliance)
-	plan, err := s.d.PlanImport(ctx, ovf)
-	if err != nil {
-		return err
+	create, missing := i.p.importAppliance, ErrImportFailure
+	if s.linkedClone() {
+		create, missing = i.p.clone, ErrCloneFailure
 	}
-	s.importing = i.p.uniqueName(plan.SuggestedName)
-	err = s.d.Import(ctx, ovf, s.importing, plan, func(percent int) {
-		s.task.Describe(fmt.Sprintf("Importing the box (%d%%)", percent))
-	})
-	if err != nil {
+	if err := create(ctx, s); err != nil {
 		return err
 	}
 	uuid, err := findVM(ctx, s.d, s.importing)
@@ -284,7 +277,7 @@ func (i *importStep) Call(ctx context.Context, r *action.Run, next action.Next) 
 		return err
 	}
 	if uuid == "" {
-		return ErrImportFailure.With("name", s.importing)
+		return missing.With("name", s.importing)
 	}
 	s.created = uuid
 	if err = s.m.SetID(ctx, uuid); err != nil {
@@ -300,6 +293,20 @@ func (i *importStep) Call(ctx context.Context, r *action.Run, next action.Next) 
 		return fmt.Errorf("record the box of the machine: %w", err)
 	}
 	return next(ctx)
+}
+
+// importAppliance makes the machine s.importing from the files of the box.
+func (p *provider) importAppliance(ctx context.Context, s *session) error {
+	s.m.UI().Info(fmt.Sprintf("Importing base box '%s'...", s.box.Name))
+	ovf := filepath.Join(s.box.Dir, appliance)
+	plan, err := s.d.PlanImport(ctx, ovf)
+	if err != nil {
+		return err
+	}
+	s.importing = p.uniqueName(plan.SuggestedName)
+	return s.d.Import(ctx, ovf, s.importing, plan, func(percent int) {
+		s.task.Describe(fmt.Sprintf("Importing the box (%d%%)", percent))
+	})
 }
 
 // Recover implements action.Recoverer.
@@ -339,6 +346,9 @@ func (i *importStep) Recover(ctx context.Context, r *action.Run, cause error) {
 
 // remove turns off and deletes a machine, and forgets it.
 func (p *provider) remove(ctx context.Context, s *session, uuid string) error {
+	if err := checkNoClones(ctx, s.d, uuid); err != nil {
+		return err
+	}
 	if err := core.CleanFolders(ctx, p.Folders, s.m); err != nil {
 		return err
 	}

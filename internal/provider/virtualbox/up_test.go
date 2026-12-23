@@ -237,7 +237,6 @@ func TestUpRefusesUnsupportedSettings(t *testing.T) {
 		"with ip6":                  `config.vm.network "public_network", ip6: "fd00::2"`,
 		"with alias":                `config.vm.network "private_network", type: "dhcp", alias: "web"`,
 		"DHCP and an IPv6 address":  `config.vm.network "private_network", type: "dhcp", ip: "fd00::2"`,
-		"linked_clone":              "config.vm.provider \"virtualbox\" do |vb|\n vb.linked_clone = true\n end",
 		"destroy_unused":            "config.vm.provider \"virtualbox\" do |vb|\n vb.destroy_unused_network_interfaces = true\n end",
 		"network_adapter 2 of type": "config.vm.provider \"virtualbox\" do |vb|\n vb.network_adapter 2, \"natnetwork\"\n end",
 		"adapter 1 is the NAT":      "config.vm.provider \"virtualbox\" do |vb|\n vb.network_adapter 1, \"bridged\"\n end",

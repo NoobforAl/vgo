@@ -166,6 +166,13 @@ func (p *provider) checkDiskSpace() action.Step {
 		if err != nil {
 			s.m.UI().Warn(fmt.Sprintf("Cannot tell how large the disks of the box can grow: %v", err))
 		}
+		if s.linkedClone() {
+			// The master takes what the box does and stays that size. The clone
+			// grows beside it.
+			if rec, failed := readMaster(s.box.Dir); failed != nil || rec.ID == "" {
+				most = add(most, now)
+			}
+		}
 		free, err := p.Platform.DiskFree(existing(folder))
 		if err != nil {
 			return fmt.Errorf("find the free disk space: %w", err)

@@ -93,6 +93,18 @@ func (d *Driver) Import(ctx context.Context, ovf, name string, plan ImportPlan, 
 	return d.stream(ctx, &progressWriter{report: percent}, args...)
 }
 
+// CloneLinked makes a machine with the name whose disks build on those of a
+// snapshot of another machine. It is not retried, as Import is not.
+func (d *Driver) CloneLinked(ctx context.Context, uuid, snapshot, name string, percent func(int)) error {
+	if !ValidID(uuid) {
+		return ErrInvalidID.With("uuid", strconv.Quote(uuid))
+	}
+	// There is no reading phase to skip, as there is before an import.
+	progress := &progressWriter{report: percent, importing: true}
+	return d.stream(ctx, progress, "clonevm", uuid, "--snapshot", snapshot, "--options", "link",
+		"--name", name, "--register")
+}
+
 // target is where a disk of the new machine goes. It must be a full path:
 // VirtualBox takes any other from the directory vgo runs in, which would put the
 // disk into the project.

@@ -156,7 +156,9 @@ func (st *storagePlan) planPrimary(w wantedDisk) error {
 	if err := st.checkGrowable(w, h); err != nil {
 		return err
 	}
-	name := baseName(h.Location)
+	// The image of a linked clone is named after its ID; the disk it builds on
+	// has the name of the box.
+	name := baseName(st.hdds[st.base(h.UUID)].Location)
 	path := filepath.Join(st.folder, name+".vdi")
 	for n := 1; st.taken(path); n++ {
 		path = filepath.Join(st.folder, name+"-"+strconv.Itoa(n)+".vdi")
@@ -235,6 +237,9 @@ func (st *storagePlan) planAttached(w wantedDisk, slot driver.Slot, m driver.Med
 	if !ok {
 		return ErrDisk.With("name", w.name).With("reason", "VirtualBox does not list the disk it attached")
 	}
+	if own := st.hdds[m.UUID]; st.cloned(own) {
+		h = own // the disk below it is the master's
+	}
 	if owned && st.isPrimary(slot) {
 		return ErrDisk.With("name", w.name).With("reason", "it is the primary disk now; set primary: true")
 	}
@@ -259,7 +264,7 @@ func (st *storagePlan) planAttached(w wantedDisk, slot driver.Slot, m driver.Med
 // can, and else as a VDI copy. record is nil for a disk vgo did not make.
 func (st *storagePlan) planGrow(w wantedDisk, slot driver.Slot, h driver.HDD, record *diskRecord) error {
 	u := st.s.m.UI()
-	if h.Format == "VDI" || h.Format == "VHD" {
+	if h.Parent == "" && (h.Format == "VDI" || h.Format == "VHD") {
 		st.need = add(st.need, uint64(max(w.size-h.CapacityMB<<20, 0)))
 		st.add(func(ctx context.Context) error {
 			u.Detail(fmt.Sprintf("Disk '%s' needs to be resized. Resizing disk...", w.name))
@@ -269,6 +274,9 @@ func (st *storagePlan) planGrow(w wantedDisk, slot driver.Slot, h driver.HDD, re
 	}
 	// The name stays, which is how a disk vgo did not make is found again.
 	path := filepath.Join(filepath.Dir(h.Location), baseName(h.Location)+".vdi")
+	if h.Parent != "" {
+		path = filepath.Join(st.folder, w.name+".vdi")
+	}
 	if st.taken(path) {
 		return ErrDisk.With("name", w.name).With("reason", fmt.Sprintf(
 			"resizing it needs the file %q, which exists; move it away", path))

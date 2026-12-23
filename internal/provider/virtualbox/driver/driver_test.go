@@ -324,6 +324,29 @@ func TestImportIsNotRetried(t *testing.T) {
 	}
 }
 
+func TestCloneLinked(t *testing.T) {
+	const id = "00000000-0000-0000-0000-000000000001"
+	d, s := open(t, process.Result{Stderr: []byte("0%...50%...100%\r\n")}, failed("VBoxManage: error: no space\n"))
+	var percent []int
+	if err := d.CloneLinked(t.Context(), id, "base", "new", func(n int) { percent = append(percent, n) }); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(percent, []int{50, 100}) {
+		t.Errorf("progress = %v", percent)
+	}
+	// A second attempt could make a second machine.
+	if err := d.CloneLinked(t.Context(), id, "base", "new", nil); !errors.Is(err, ErrCommand) {
+		t.Errorf("CloneLinked = %v", err)
+	}
+	line := "clonevm " + id + " --snapshot base --options link --name new --register"
+	if !slices.Equal(s.lines, []string{line, line}) {
+		t.Errorf("ran %q", s.lines)
+	}
+	if err := d.CloneLinked(t.Context(), "--help", "base", "new", nil); !errors.Is(err, ErrInvalidID) {
+		t.Errorf("CloneLinked = %v", err)
+	}
+}
+
 func TestRenamedDisk(t *testing.T) {
 	for in, want := range map[string]string{
 		`C:\vms\box\box\disk.vmdk`: `C:\vms\box\new\disk.vmdk`,

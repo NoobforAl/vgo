@@ -70,6 +70,12 @@ var (
 	ErrImportFailure = vagrantError("vm_import_failure", "VMImportFailure",
 		"The VM import failed! VirtualBox reported success but has no machine named\n"+
 			"'%{name}'. Try running `VBoxManage import` on the box file manually.")
+	ErrCloneFailure = vagrantError("vm_clone_failure", "VMCloneFailure",
+		"Creation of the linked clone failed. VirtualBox reported success but has no\n"+
+			"machine named '%{name}'.")
+	ErrHasClones = apperr.New("virtualbox_has_clones",
+		"The machine was not deleted: these virtual machines are linked clones of it and\n"+
+			"would break without its disks:\n\n%{clones}\n\nDelete them first.")
 	ErrNameExists = vagrantError("vm_name_exists", "VMNameExists",
 		"A VirtualBox machine with the name '%{name}' already exists.\n"+
 			"Please use another name or delete the machine with the existing\n"+

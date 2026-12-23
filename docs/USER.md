@@ -389,6 +389,23 @@ See [ADR-041](DECISIONS.md#adr-041-push-accepted).
 delete|push|pop`), `reload`, `suspend` and `resume` work on VirtualBox. See
 [ADR-035](DECISIONS.md#adr-035-lifecycle-snapshots-packaging-and-disks).
 
+**Linked clones.** With VirtualBox, machines from the same box can share its disk.
+They are made in seconds and store only what they change:
+
+```hcl
+vm {
+  provider "virtualbox" {
+    linked_clone = true
+  }
+}
+```
+
+The first `up` imports the box as a "master" machine, with `_vgo_master_` in its name.
+**Do not start, change or delete it while machines made from it exist.** `vgo destroy`
+never deletes it. To get its space back, destroy all those machines and then delete it
+in VirtualBox. See
+[ADR-051](DECISIONS.md#adr-051-linked-clones-on-virtualbox-accepted-requested).
+
 Details of networks, folders and provisioning are in
 [ADR-033](DECISIONS.md#adr-033-networks-synced-folders-and-provisioning-behaviour)
 and [ADR-040](DECISIONS.md#adr-040-docker-podman-and-ansible-provisioners-accepted).
@@ -559,7 +576,8 @@ The full list, with the reasons, is in [DECISIONS.md](DECISIONS.md). The main
 points:
 
 - No Ruby: a Ruby `Vagrantfile` is read, never run
-  ([ADR-005](DECISIONS.md#adr-005-native-parser-for-a-ruby-subset-accepted));
+  ([ADR-005](DECISIONS.md#adr-005-native-parser-for-a-ruby-subset-accepted); a
+  [design note](RUBY.md) proposes how it could be run);
   HCL is the main format
   ([ADR-004](DECISIONS.md#adr-004-hcl2-is-the-primary-configuration-format-accepted),
   [ADR-017](DECISIONS.md#adr-017-init-writes-hcl-accepted)).

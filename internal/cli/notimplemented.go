@@ -19,7 +19,7 @@ import (
 //     vm.base_address, vm.box_download_options, some of config.ssh, winrm.codepage;
 //     Ruby code in a Vagrantfile, which vgo reads and never runs (ADR-005).
 //   - Triggers: Ruby, :hook, :command, action classes, run_remote.reboot.
-//   - VirtualBox: linked clones, floppy disks, forwarded ports on other adapters,
+//   - VirtualBox: floppy disks, forwarded ports on other adapters,
 //     destroy_unused_network_interfaces, host-only networks with 7.0 on macOS.
 //   - Hyper-V: what ErrUnsupported of the provider lists.
 //   - libvirt: forwarded ports, public networks, extra disks, UEFI, arm64, NFS

@@ -37,6 +37,9 @@ const (
 	metadataURLFile = "metadata_url"
 	checksumsFile   = "vgo-checksums.json"
 	updateCheckFile = "box_update_check"
+	// MasterFile is where the VirtualBox provider records, in the directory of a
+	// box, the machine that linked clones of the box are made from.
+	MasterFile = "virtualbox_master.json"
 	// storeLock guards changes to the store.
 	storeLock = "boxes"
 )

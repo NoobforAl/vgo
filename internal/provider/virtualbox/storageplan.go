@@ -120,6 +120,22 @@ func (st *storagePlan) snapshotted(uuid string) bool {
 	return false
 }
 
+// cloned reports whether the disk is what a linked clone writes to, on a disk of
+// its master, and the machine has no snapshots of it. A full copy can take its
+// place, which leaves the disk of the master alone.
+func (st *storagePlan) cloned(h driver.HDD) bool {
+	parent, ok := st.hdds[h.Parent]
+	if !ok || len(parent.Machines) == 0 || slices.Contains(parent.Machines, st.s.id()) {
+		return false
+	}
+	for _, other := range st.hdds {
+		if other.Parent == h.UUID {
+			return false
+		}
+	}
+	return true
+}
+
 // shared reports whether another machine holds the disk.
 func (st *storagePlan) shared(h driver.HDD) bool {
 	return slices.ContainsFunc(h.Machines, func(id string) bool { return id != st.s.id() })
@@ -239,7 +255,7 @@ func grows(w wantedDisk, h driver.HDD) (bool, error) {
 }
 
 func (st *storagePlan) checkGrowable(w wantedDisk, h driver.HDD) error {
-	if st.snapshotted(h.UUID) {
+	if st.snapshotted(h.UUID) && !st.cloned(h) {
 		return ErrDisk.With("name", w.name).
 			With("reason", "it cannot be resized while the machine has snapshots of it; delete them first")
 	}
