@@ -46,13 +46,25 @@ The other documents name these numbers.
 
 ## Next
 
-- [ ] A time limit for `VBoxManage startvm`, with a test, and debug logging that
-      shows where time goes. On 2026-12-22 a machine restored by `snapshot pop`, with
-      Hyper-V tests running beside it, never answered, and vgo waited 25 minutes
-      instead of `boot_timeout`. The cause is not known
-- [ ] Tab completion of snapshot names
-- [ ] On the code of all phases together: the race tests, the release and installer,
-      and the libvirt, NFS, SMB, guest container and Chef/Puppet/Salt/CFEngine tests
+Stopped on 2026-12-23, in this order:
+
+1. [ ] Run the changed `TestVirtualBoxDisksAndCloudInit`. It failed once: on a busy
+       computer Linux swapped the names `sda` and `sdb`, which the test relied on. The
+       change is not committed and has not run; it is in
+       `.claude/worktrees/agent-aeaa5e623754073e6`
+2. [ ] Run on the code of all phases together: `TestVirtualBoxCloudInit`,
+       `TestVirtualBoxProvisioners`, `TestGuestContainers`,
+       `TestDocker(Chef|Puppet|PuppetServer|Salt|CFEngine)`,
+       `make test-netfolders-docker`, `make integration-libvirt`. Fix what fails
+3. [ ] A time limit for `VBoxManage startvm`, with a test, and debug logging that
+       shows where time goes. On 2026-12-22 a machine restored by `snapshot pop`, with
+       Hyper-V tests running beside it, never answered, and vgo waited 25 minutes
+       instead of `boot_timeout`. The cause is not known
+4. [ ] Tab completion of snapshot names (VirtualBox first)
+
+Passed on that code on 2026-12-23: unit and race tests, all linters, the Linux and
+macOS builds, the other VirtualBox, Docker and terminal tests, the release archives and
+the installer files (built and inspected, not installed again).
 
 ## Not built
 
