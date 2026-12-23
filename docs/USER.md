@@ -222,7 +222,7 @@ A provider is the program that runs the machine.
 |---|---|
 | `virtualbox` | The default. Tested on real VirtualBox with an Alpine box. |
 | `docker` | Containers. Tested on real Docker. |
-| `hyperv` | Written and tested with a fake host only. **It has never run on real Hyper-V.** |
+| `hyperv` | Tested with a fake host. **On real Hyper-V, `up` has not finished yet:** the machine booted but got no address. |
 | `libvirt` | Linux. Tested with emulated machines (`driver = "qemu"`). **The default driver, `kvm`, has never started a machine.** |
 
 Choose one with `vgo up --provider docker`, or set `VAGRANT_DEFAULT_PROVIDER`.
@@ -584,7 +584,8 @@ points:
 These parts are written and have tests with fakes, but have not run for real on
 the author's computer. [PLAN.md](../PLAN.md) has the up-to-date list.
 
-- Hyper-V: never on real Hyper-V.
+- Hyper-V: a real machine was made, booted and removed, but `up` never finished: the
+  machine got no IPv4 address.
 - Windows guests (WinRM, PowerShell remoting, RDP): never against real Windows.
 - Guests: Alpine, Debian 12 and FreeBSD 14 ran as real machines. About twenty other
   Linux systems ran in containers only. OpenBSD, NetBSD, DragonFly, macOS, Solaris,

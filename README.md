@@ -8,7 +8,7 @@ networks, shared folders, extra disks, cloud-init, snapshots and `shell` and
 `file` provisioners, and containers on Docker. Alpine, Debian and FreeBSD have been
 tried as real machines, other Linux systems in containers only.
 
-There is also a Hyper-V provider, but **it has never run against real Hyper-V**, and
+There is also a Hyper-V provider, but **it has not passed a test on real Hyper-V yet**, and
 a libvirt provider for Linux, which ran with emulated machines but **never with
 KVM**. NFS and SMB folders work in part; [docs/USER.md](docs/USER.md) says what has
 not been tested.
@@ -109,7 +109,7 @@ only what you trust. See [docs/PLUGINS.md](docs/PLUGINS.md).
 |---|---|
 | [docs/USER.md](docs/USER.md) | User guide: install, first project, boxes, providers, completion, variables |
 | [docs/PLUGINS.md](docs/PLUGINS.md) | How to write and install plugins |
-| [PLAN.md](PLAN.md) | Phased roadmap and Definition of Done |
+| [PLAN.md](PLAN.md) | What is left to do |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Design |
 | [docs/PARITY.md](docs/PARITY.md) | Vagrant component to Go package map and status |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision records and open questions |
