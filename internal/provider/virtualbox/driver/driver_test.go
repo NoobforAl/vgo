@@ -3,14 +3,18 @@
 package driver
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/NoobforAl/vgo/internal/platform"
@@ -347,6 +351,76 @@ func TestStart(t *testing.T) {
 	if s.lines[0] != "startvm "+testID+" --type gui" {
 		t.Errorf("ran %q", s.lines[0])
 	}
+}
+
+// silent is a VBoxManage that never ends, and ends only when it is stopped.
+type silent struct {
+	scripted
+	stdout string
+	runs   int
+}
+
+func (s *silent) Run(ctx context.Context, c process.Command) (process.Result, error) {
+	if c.Args[0] != "startvm" {
+		return s.scripted.Run(ctx, c)
+	}
+	s.runs++
+	if c.WaitDelay == 0 {
+		s.t.Error("vgo would wait forever for a program that VBoxManage left behind")
+	}
+	<-ctx.Done()
+	return out(s.stdout), fmt.Errorf("run VBoxManage: %w", ctx.Err())
+}
+
+func TestStartGivesUp(t *testing.T) {
+	try := func(t *testing.T, stdout string, stop time.Duration) (time.Duration, string, error) {
+		t.Helper()
+		s := &silent{scripted: scripted{t: t, answers: []process.Result{out("7.2.22r175245\n")}}, stdout: stdout}
+		var log bytes.Buffer
+		d, err := Open(t.Context(), Options{
+			Runner: s, Platform: testPlatform("linux", nil),
+			Scrub:  func(s string) string { return strings.ReplaceAll(s, "headless", "***") },
+			Logger: slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), stop)
+		defer cancel()
+		begin := time.Now()
+		err = d.Start(ctx, testID, "headless")
+		if s.runs != 1 {
+			t.Errorf("VBoxManage startvm ran %d times", s.runs)
+		}
+		return time.Since(begin), log.String(), err
+	}
+	// The clock of synctest jumps to the end of every wait.
+	synctest.Test(t, func(t *testing.T) {
+		took, log, err := try(t, "", time.Hour)
+		if !errors.Is(err, ErrStartTimeout) || !strings.Contains(err.Error(), "within 10 minutes") || took != startLimit {
+			t.Errorf("Start = %v after %s", err, took)
+		}
+		for _, want := range []string{
+			`msg="VBoxManage starts" command="startvm ` + testID + ` --type ***"`,
+			`msg="VBoxManage did not finish" command="startvm ` + testID + ` --type ***" took=10m0s`,
+			`msg="VBoxManage ends" command=--version took=0s exit=0`,
+		} {
+			if !strings.Contains(log, want) {
+				t.Errorf("the log has no %s:\n%s", want, log)
+			}
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		if _, _, err := try(t, "VM \"x\" has been successfully started.\n", time.Hour); err != nil {
+			t.Errorf("the machine started, but Start = %v", err)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		took, _, err := try(t, "", time.Minute)
+		if err == nil || errors.Is(err, ErrStartTimeout) || took != time.Minute {
+			t.Errorf("stopped by the user: Start = %v after %s", err, took)
+		}
+	})
 }
 
 func TestPortRules(t *testing.T) {

@@ -184,10 +184,13 @@ func (p *provider) waitForMachine(states ...string) action.Step {
 		defer closeComm(s, c)
 
 		timeout := time.Duration(cfg.VM.BootTimeout.V) * time.Second
+		log := p.Logger.With("machine", s.m.Name())
+		log.DebugContext(ctx, "waiting for the machine to answer", "limit", timeout)
 		if err = p.awaitReady(ctx, c, timeout, states); err != nil {
 			return err
 		}
 		u.Output("Machine booted and ready!")
+		log.DebugContext(ctx, "the machine answers; asking which system it runs")
 
 		guest, err := p.DetectGuest(ctx, c, cfg.VM.Guest.V)
 		if err != nil {
@@ -202,6 +205,7 @@ func (p *provider) waitForMachine(states ...string) action.Step {
 		}
 		// WinRM logs in with a password: there is no key to replace.
 		if !cfg.UsesWinRM() {
+			log.DebugContext(ctx, "securing the login of the machine")
 			if err := p.SecureAccess(ctx, s.m, c, guest); err != nil {
 				return orInterrupted(ctx, fmt.Errorf("secure the login of the machine: %w", err))
 			}
@@ -247,8 +251,17 @@ func (p *provider) awaitReady(ctx context.Context, c core.Communicator, timeout 
 		bad     string
 	)
 	watcher.Go(func() {
+		log, last := p.Logger.With("machine", p.m.Name()), ""
 		for p.host.wait(wait, p.host.poll) == nil {
 			state, err := p.State(wait)
+			seen := string(state.ID)
+			if err != nil {
+				seen = "unknown: " + err.Error()
+			}
+			if seen != last {
+				log.DebugContext(wait, "the state of the machine", "state", seen)
+				last = seen
+			}
 			// A question VirtualBox cannot answer just now is asked again.
 			if err == nil && !slices.Contains(states, string(state.ID)) {
 				bad = string(state.ID)
@@ -260,6 +273,7 @@ func (p *provider) awaitReady(ctx context.Context, c core.Communicator, timeout 
 	err := c.WaitReady(wait)
 	expired := errors.Is(wait.Err(), context.DeadlineExceeded)
 	cancel()
+	p.Logger.DebugContext(ctx, "the wait for an answer is over", "machine", p.m.Name(), "answered", err == nil, "expired", expired)
 	watcher.Wait()
 
 	switch {

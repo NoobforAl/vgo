@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -51,6 +52,9 @@ type Options struct {
 	// Progress shows the steps of "up". Nil shows nothing.
 	Progress ui.Progress
 	Scrubber *secrets.Scrubber
+	// Logger gets the runs of VBoxManage and what vgo waits for, at the debug
+	// level. Nil logs nothing.
+	Logger *slog.Logger
 	// Connect, DetectGuest and SecureAccess are the SSH side of vgo.
 	Connect      func(m core.MachineContext, info func(context.Context) (*core.SSHInfo, error)) (core.Communicator, error)
 	DetectGuest  func(ctx context.Context, c core.Communicator, configured string) (core.Guest, error)
@@ -91,6 +95,9 @@ func Descriptor(o Options) core.ProviderDescriptor {
 	if o.Progress == nil {
 		o.Progress = ui.Discard
 	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
+	}
 	h := &o.host
 	if h.wait == nil {
 		h.wait = driver.Sleep
@@ -127,6 +134,9 @@ func Descriptor(o Options) core.ProviderDescriptor {
 			return &provider{backend: b, m: m}, nil
 		},
 		PackageBase: b.packageBase,
+		SnapshotNames: func(id string) []string {
+			return driver.SnapshotNamesFromFiles(o.Platform, id)
+		},
 	}
 }
 
@@ -137,7 +147,7 @@ func (b *backend) driver(ctx context.Context) (*driver.Driver, error) {
 	if b.drv != nil {
 		return b.drv, nil
 	}
-	o := driver.Options{Runner: b.Runner, Platform: b.Platform, Wait: b.host.wait}
+	o := driver.Options{Runner: b.Runner, Platform: b.Platform, Wait: b.host.wait, Logger: b.Logger}
 	if b.Scrubber != nil {
 		o.Scrub = b.Scrubber.Scrub
 	}

@@ -33,6 +33,11 @@ var (
 			"Command: %{command}\n\nStderr: %{stderr}")
 	ErrVMNotFound = apperr.New("virtualbox_vm_not_found",
 		"VirtualBox has no machine with the ID %{uuid}.")
+	ErrStartTimeout = apperr.New("virtualbox_start_timeout",
+		"VirtualBox did not say within %{limit} minutes that the machine has started, so\n"+
+			"vgo stopped waiting. VirtualBox may still be starting it: `vgo status` shows\n"+
+			"what it does, and the VirtualBox window may show an error.\n\n"+
+			"If it happens again, `--debug` shows where the time goes.")
 	ErrInvalidID = apperr.New("virtualbox_invalid_id",
 		"%{uuid} is not the ID of a VirtualBox machine, so vgo will not act on it.")
 	ErrNoName = vagrantError("virtualbox_no_name", "VirtualBoxNoName",

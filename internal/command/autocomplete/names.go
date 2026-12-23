@@ -48,14 +48,33 @@ func (n names) values(v cli.Values, args []string) offer {
 	case cli.Commands:
 		o.items = commandItems(n.commands)
 	case cli.Machines:
-		for _, m := range n.project().Machines {
+		env, _ := n.project()
+		for _, m := range env.Machines {
 			// Naming a machine twice says nothing more.
 			if !slices.Contains(args, m.Name) {
 				add(m.Name, "machine")
 			}
 		}
+	case cli.MachinesOrSnapshots:
+		env, root := n.project()
+		for _, m := range env.Machines {
+			add(m.Name, "machine")
+		}
+		// Without a machine the command acts on all of them.
+		for _, name := range n.snapshots(env, root, "") {
+			add(name, "snapshot")
+		}
+	case cli.Snapshots:
+		if len(args) == 0 {
+			break
+		}
+		env, root := n.project()
+		for _, name := range n.snapshots(env, root, args[0]) {
+			add(name, "snapshot")
+		}
 	case cli.Pushes:
-		for _, p := range n.project().Pushes {
+		env, _ := n.project()
+		for _, p := range env.Pushes {
 			add(p.Name, "push")
 		}
 	case cli.Boxes:
@@ -94,8 +113,9 @@ func (n names) values(v cli.Values, args []string) offer {
 	return o
 }
 
-// project reads the project of the working directory and learns its secrets.
-func (n names) project() *config.Environment {
+// project reads the project of the working directory and learns its secrets. It
+// also returns the directory of the project.
+func (n names) project() (*config.Environment, string) {
 	loaded, err := load.Load(n.inv.Platform, n.inv.PluginTypes)
 	if loaded != nil {
 		for _, value := range loaded.Sensitive {
@@ -103,9 +123,60 @@ func (n names) project() *config.Environment {
 		}
 	}
 	if err != nil || loaded == nil || loaded.Env == nil {
-		return &config.Environment{}
+		return &config.Environment{}, ""
 	}
-	return loaded.Env
+	return loaded.Env, loaded.Root
+}
+
+// snapshots returns the snapshots of the machine, or those that every machine of
+// the project has if machine is "".
+func (n names) snapshots(env *config.Environment, root, machine string) []string {
+	if root == "" {
+		return nil
+	}
+	project, err := state.NewProject(n.inv.Platform, root)
+	if err != nil {
+		return nil
+	}
+	refs, err := project.Machines()
+	if err != nil {
+		return nil
+	}
+	of := func(name string) []string {
+		var out []string
+		for _, ref := range refs {
+			if ref.Name != name {
+				continue
+			}
+			provider, ok := n.from.Registry.Provider(ref.Provider)
+			if !ok || provider.SnapshotNames == nil {
+				continue
+			}
+			data, err := project.Machine(ref.Name, ref.Provider)
+			if err != nil {
+				continue
+			}
+			if id, err := data.ID(); err == nil && id != "" {
+				out = append(out, provider.SnapshotNames(id)...)
+			}
+		}
+		return out
+	}
+
+	var common []string
+	first := true
+	for _, m := range env.Machines {
+		if machine != "" && m.Name != machine {
+			continue
+		}
+		found := of(m.Name)
+		if first {
+			common, first = found, false
+			continue
+		}
+		common = slices.DeleteFunc(common, func(s string) bool { return !slices.Contains(found, s) })
+	}
+	return common
 }
 
 // boxes returns the installed boxes, only those of a name and a provider if

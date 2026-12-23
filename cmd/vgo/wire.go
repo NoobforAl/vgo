@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 
 	"github.com/NoobforAl/vgo/internal/box"
@@ -60,7 +61,7 @@ import (
 // installed plugins add come from, and added are their providers. The caller
 // calls stop at the end, which ends the plugins of these.
 func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Progress,
-	warn, logged func(string), plugins *pluginstore.Store, added []pluginstore.InstalledProvider,
+	warn func(string), log *slog.Logger, plugins *pluginstore.Store, added []pluginstore.InstalledProvider,
 ) (_ *plugin.Registry, stop func(), _ error) {
 	r := &plugin.Registry{}
 	home, err := state.NewHome(host)
@@ -86,7 +87,8 @@ func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Pr
 	})
 
 	fromPlugins := external.New(external.Options{
-		Platform: host, Home: home, Boxes: boxes, Progress: progress, Log: logged,
+		Platform: host, Home: home, Boxes: boxes, Progress: progress,
+		Log: func(line string) { log.Info(line) },
 		Start: func(ctx context.Context, kind string, log func(string)) (external.Plugin, func() error, error) {
 			p, stop, err := plugins.StartProvider(ctx, kind, log)
 			if err != nil {
@@ -101,6 +103,7 @@ func registry(host platform.Platform, scrubber *secrets.Scrubber, progress ui.Pr
 	all := []core.ProviderDescriptor{
 		virtualbox.Descriptor(virtualbox.Options{
 			Platform: host, Runner: process.Exec{}, Home: home, Boxes: boxes, Progress: progress, Scrubber: scrubber,
+			Logger:  log,
 			Connect: ssh.Connect, DetectGuest: guest.Detect, SecureAccess: ssh.SecureAccess,
 			InsecureKeys: insecureKeys, Folders: folders, Provisioning: provisioning,
 			ConnectWinRM: winrm.Connect,

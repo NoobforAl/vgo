@@ -75,6 +75,10 @@ type ProviderDescriptor struct {
 	// or ID, for "package --base". It changes nothing on that machine. Nil if
 	// the provider cannot.
 	PackageBase func(ctx context.Context, name string, req PackageRequest, u ui.UI) error
+	// SnapshotNames returns the snapshots of the machine with the ID, for shell
+	// completion: it only reads files and starts no program. Nil if the provider
+	// cannot do that.
+	SnapshotNames func(id string) []string
 }
 
 // MachineContext is what a provider knows about its machine.

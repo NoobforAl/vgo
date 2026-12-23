@@ -169,22 +169,29 @@ func (d *Driver) DeleteForwards(ctx context.Context, uuid string, rules []Forwar
 var started = regexp.MustCompile(`VM ".+?" has been successfully started`)
 
 // Start powers the machine on, or resumes its saved state. mode is "gui" or
-// "headless".
+// "headless". It gives up after startLimit, and then does not try again:
+// VirtualBox may still be starting the machine.
 func (d *Driver) Start(ctx context.Context, uuid, mode string) (err error) {
 	args := []string{"startvm", uuid, "--type", mode}
+	limited, cancel := context.WithTimeout(ctx, startLimit)
+	defer cancel()
 	for n := 1; ; n++ {
-		res, runErr := d.runner.Run(ctx, d.command(args...))
+		res, runErr := d.run(limited, d.command(args...))
 		switch {
+		case ctx.Err() == nil && started.Match(res.Stdout):
+			return nil
+		case runErr != nil && ctx.Err() == nil && limited.Err() != nil:
+			return ErrStartTimeout.With("limit", int(startLimit.Minutes())).Wrap(errors.Join(err, runErr))
 		case runErr != nil:
 			return errors.Join(err, runErr)
-		case res.ExitCode == 0 || started.Match(res.Stdout):
+		case res.ExitCode == 0:
 			return nil
 		}
 		err = d.failure(args, res)
 		if n == attempts {
 			return err
 		}
-		if waitErr := d.wait(ctx, retryDelay); waitErr != nil {
+		if waitErr := d.wait(limited, retryDelay); waitErr != nil {
 			return errors.Join(waitErr, err)
 		}
 	}

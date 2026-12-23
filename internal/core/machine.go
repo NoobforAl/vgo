@@ -389,7 +389,7 @@ func (m *Machine) Action(ctx context.Context, name action.Name, setup ...func(*a
 	if err = m.fireTriggers(ctx, trigger.Before, name); err != nil {
 		return err
 	}
-	runner := action.Runner{Interrupt: m.env.opts.Interrupt, Hooks: m.env.hooks, Logger: m.env.opts.Logger}
+	runner := action.Runner{Interrupt: m.env.opts.Interrupt, Hooks: m.env.hooks, Logger: m.env.opts.Logger.With("machine", m.Name())}
 	err = runner.Run(ctx, run, chain)
 
 	if locked {

@@ -149,6 +149,48 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+func TestCompleteSnapshots(t *testing.T) {
+	f := newFixture(t)
+	f.write(t, "Vagrantfile.hcl", sampleProject)
+	id := func(machine, provider, id string) {
+		t.Helper()
+		f.write(t, filepath.Join(".vgo", state.MarkerName), "")
+		f.write(t, filepath.Join(".vgo", "machines", machine, provider, "id"), id)
+	}
+	check := func(want string, words ...string) {
+		t.Helper()
+		words = append([]string{"snapshot"}, words...)
+		if got := f.answerFor(t, words...); got != want {
+			t.Errorf("%q offers %q, want %q", words, got, want)
+		}
+	}
+	check("web db one", "restore", "")
+	check("", "restore", "web", "")
+
+	id("web", "virtualbox", "id-web")
+	// The other machine does not have them.
+	check("web db one", "restore", "")
+	check("base with space only web", "restore", "web", "")
+	check("base with space only web", "delete", "web", "")
+	check("base with space only web", "restore", "--no-start", "web", "")
+	check("", "restore", "db one", "")
+	check("", "restore", "base", "")
+	check("", "restore", "web", "base", "")
+
+	id("db one", "virtualbox", "id-db")
+	check("web db one base with space", "restore", "")
+	check("with space base only db", "delete", "db one", "")
+	// A new snapshot needs a new name.
+	check("web db one", "save", "")
+	check("", "save", "web", "")
+
+	// Docker has no files to read them from.
+	f = newFixture(t)
+	f.write(t, "Vagrantfile.hcl", sampleProject)
+	id("web", "docker", "id-web")
+	check("", "restore", "web", "")
+}
+
 // Without a project, or with a broken one, there is no answer and no error.
 func TestCompleteWithoutProject(t *testing.T) {
 	for _, content := range []string{"", `machine "web" {`, `machine "web" { nope = 1 }`, "\x00\xff"} {

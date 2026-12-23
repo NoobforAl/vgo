@@ -25,7 +25,7 @@ var snapshotLine = regexp.MustCompile(`(?m)^SnapshotName(?:-\d+)*="(.*)"$`)
 func (d *Driver) Snapshots(ctx context.Context, uuid string) ([]string, error) {
 	args := []string{"snapshot", uuid, "list", "--machinereadable"}
 	for n := 1; ; n++ {
-		res, err := d.runner.Run(ctx, d.command(args...))
+		res, err := d.run(ctx, d.command(args...))
 		if err != nil {
 			return nil, fmt.Errorf("run VBoxManage: %w", err)
 		}

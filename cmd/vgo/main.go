@@ -126,7 +126,7 @@ func run(argv []string) int {
 
 	// These start their plugins when a machine needs them.
 	external := plugins.Providers()
-	providers, closePlugins, wireErr := registry(host, scrubber, progress, console.Warn, func(line string) { log.Info(line) }, plugins, external)
+	providers, closePlugins, wireErr := registry(host, scrubber, progress, console.Warn, log, plugins, external)
 	defer closePlugins()
 	if wireErr != nil {
 		fmt.Fprintln(os.Stderr, scrubber.Scrub(wireErr.Error()))

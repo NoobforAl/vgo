@@ -502,8 +502,8 @@ What is completed: commands and aliases, subcommands, their options, and
 Pressing Tab runs the `vgo` on your `PATH`, which only reads files: it starts no
 provider, plugin or download. Outside a project, or if the Vagrantfile has an
 error, no names are offered. Names with control characters and names that start
-with `-` are left out. Snapshot names are not completed, because that would
-start the provider.
+with `-` are left out. `vgo snapshot restore` and `delete` offer snapshot names for
+VirtualBox machines only: the other providers would have to be started for them.
 
 Vagrant has only `autocomplete install`, for bash and zsh. `uninstall`, `script`,
 fish and PowerShell are vgo additions. Vagrant's profile lines point at files in
@@ -533,6 +533,11 @@ its install directory; vgo's run `vgo` instead.
 | `VAGRANT_NO_PARALLEL` | Never work on several machines at once |
 | `VAGRANT_DISABLE_VBOXSYMLINKCREATE` | No symbolic links in VirtualBox shared folders |
 | `VAGRANT_PREFERRED_POWERSHELL` | `powershell` makes triggers use Windows PowerShell before `pwsh` |
+
+If a command seems to hang, run it with `--debug-timestamp`. The log then shows when
+each step and each run of `VBoxManage` starts and ends, and every change of the
+machine's state while vgo waits for it. vgo stops waiting for VirtualBox to start a
+machine after 10 minutes.
 
 Global flags work with every command: `--debug`, `--log-file <path>`,
 `--timestamp`, `--machine-readable`, `--no-color`, `--color`, `--no-tty`,

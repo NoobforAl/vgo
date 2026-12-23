@@ -213,7 +213,7 @@ which is not installed.
 | `templates/license` | BUSL licence text | - | - | Excluded | Never copy (ADR-011) |
 | `templates/rgloader.rb, ext/` | Ruby loader and C extension | - | - | Excluded | Ruby only |
 | `keys/` | Public insecure keypairs | `internal/keys` | P0 | Implemented | Phase 5; bundled unchanged with attribution |
-| `contrib/` | Completion, sudoers, editor files | `internal/command/autocomplete` | P3 | Partially Implemented | Completion scripts are made from the command table (`vgo autocomplete script`), not copied; they also complete subcommands and the names of machines, pushes, boxes, plugins and providers, not snapshots. Sudoers rules in 6; editor files not ported |
+| `contrib/` | Completion, sudoers, editor files | `internal/command/autocomplete` | P3 | Partially Implemented | Completion scripts are made from the command table (`vgo autocomplete script`), not copied; they also complete subcommands and the names of machines, pushes, boxes, plugins, providers and VirtualBox snapshots. Sudoers rules in 6; editor files not ported |
 | `docs/` | Website documentation | - | - | Excluded | Behaviour reference only |
 | `test/` | Ruby tests | - | - | Excluded | Behaviour specification; Go tests written fresh |
 | `.ci/, tasks/, scripts/, .github/` | HashiCorp build and CI | - | - | Excluded | vgo has its own CI |

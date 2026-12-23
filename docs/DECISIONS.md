@@ -386,6 +386,10 @@ Decision, where it differs from Vagrant or is worth knowing:
   once. `VBoxManage` runs outside the terminal's process group, so that the first
   one does not kill it half way.
 - A refused SSH login is tried again until `boot_timeout`, as Vagrant does.
+- `VBoxManage startvm` may take 10 minutes over all attempts, which Vagrant does not
+  limit. After that vgo does not try again: VirtualBox may still be starting the
+  machine. A program that VBoxManage left behind cannot hold vgo up for more than
+  10 seconds.
 - Before creating a machine, the disk check counts the size its disks can grow to
   (ADR-028), which is often far more than they use.
 - A setting vgo cannot carry out is an error before anything is created. The
@@ -1034,8 +1038,11 @@ PowerShell offer more here than there.
 
 **Limits.**
 
-- Snapshot names are not completed: only the program of the provider knows them.
-  `snapshot restore`, `delete` and `save` complete the machine.
+- Snapshot names are completed for VirtualBox only, which keeps them in its own XML
+  files (`VirtualBox.xml` names the file of each machine). With the other providers
+  only their program knows the names. Without a machine, `snapshot restore` and
+  `delete` offer the names that every machine of the project has, because they act
+  on all of them.
 - IDs from `global-status`, download IDs, box versions for `--box-version`,
   provisioner names and the options of plugin commands are not completed.
 - If the user has set `VAGRANT_LOG_FILE`, Tab adds lines to that log, as every

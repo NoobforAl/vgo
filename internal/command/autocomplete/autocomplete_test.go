@@ -47,6 +47,7 @@ func table() []cli.Command {
 		cli.Command{Name: "plugin", Synopsis: "manages plugins", Run: withFlags(func(fs *pflag.FlagSet) {
 			fs.String("type", "", "")
 		})},
+		cli.Command{Name: "snapshot", Run: withFlags(func(fs *pflag.FlagSet) { fs.Bool("no-start", false, "") })},
 		cli.Command{Name: "push", Run: withFlags(func(*pflag.FlagSet) {})},
 		cli.Command{Name: "verify", Run: withFlags(func(fs *pflag.FlagSet) { fs.String("checksum", "", "") })},
 		cli.Command{Name: "_hidden", Synopsis: "never offered", Run: ok},
@@ -69,6 +70,16 @@ func withFlags(add func(*pflag.FlagSet)) func(context.Context, *cli.Invocation) 
 	}
 }
 
+// snapshotNames are the providers whose snapshots can be read from files.
+var snapshotNames = map[string]func(string) []string{
+	"virtualbox": func(id string) []string {
+		return map[string][]string{
+			"id-web": {"base", "with space", "--hostile", "only web"},
+			"id-db":  {"with space", "base", "only db"},
+		}[id]
+	},
+}
+
 // sources are what the command under test completes from.
 func sources(p platform.Platform) Sources {
 	registry := &plugin.Registry{}
@@ -79,6 +90,7 @@ func sources(p platform.Platform) Sources {
 			New: func(core.MachineContext) (core.Provider, error) {
 				panic("completion made a provider")
 			},
+			SnapshotNames: snapshotNames[name],
 		}); err != nil {
 			panic(err)
 		}

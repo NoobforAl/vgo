@@ -26,6 +26,10 @@ const (
 	Providers
 	Tools  // that "vgo install" knows
 	Shells // that completion is made for
+	// MachinesOrSnapshots are the machines of the project, and the snapshots
+	// that all of them have.
+	MachinesOrSnapshots
+	Snapshots // of the machine named before
 )
 
 // Values are the words that fit in one place of a command line.
@@ -93,7 +97,7 @@ func completions() map[string]*Completion {
 		}
 		return flags
 	}
-	snapshot := Completion{Args: machines}
+	snapshot := Completion{Args: []Values{{From: MachinesOrSnapshots}, {From: Snapshots}}}
 
 	return map[string]*Completion{
 		"autocomplete": {Subs: []Subcommand{
@@ -169,15 +173,15 @@ func completions() map[string]*Completion {
 		"resume":     many,
 		"rsync":      many,
 		"rsync-auto": many,
-		// The names of the snapshots are known only to the program of the
-		// provider, which completion must not start.
+		// Snapshot names come only from providers that keep them in files:
+		// completion must not start a program.
 		"snapshot": {Subs: []Subcommand{
 			{Name: "delete", Synopsis: "Delete a snapshot", Completion: snapshot},
 			{Name: "list", Synopsis: "List the snapshots", Completion: *many},
 			{Name: "pop", Synopsis: "Go back to the last pushed snapshot", Completion: *many},
 			{Name: "push", Synopsis: "Take a snapshot to go back to with pop", Completion: *many},
 			{Name: "restore", Synopsis: "Go back to a snapshot", Completion: snapshot},
-			{Name: "save", Synopsis: "Take a snapshot with a name", Completion: snapshot},
+			{Name: "save", Synopsis: "Take a snapshot with a name", Completion: *one},
 		}},
 		"ssh":        one,
 		"ssh-config": many,

@@ -47,7 +47,9 @@ func TestVirtualBoxReloadSuspendSnapshot(t *testing.T) {
 	r.ok("up")
 	r.mark("one")
 
-	r.vagrantfile(`  config.vm.network "forwarded_port", guest: 80, host: 8391, auto_correct: true`)
+	// The box waits 30 minutes for an answer, longer than r.vgo lets vgo run.
+	r.vagrantfile(`  config.vm.network "forwarded_port", guest: 80, host: 8391, auto_correct: true
+  config.vm.boot_timeout = 600`)
 	r.ok("reload")
 	expect(t, r.ok("port"), "80 (guest)")
 	r.marked("one")
@@ -63,6 +65,9 @@ func TestVirtualBoxReloadSuspendSnapshot(t *testing.T) {
 	// A snapshot of the running machine, which a restore resumes.
 	r.ok("snapshot", "save", "base")
 	expect(t, r.ok("snapshot", "list"), "base")
+	// Tab offers the name, which vgo reads from VirtualBox's own files.
+	expect(t, r.ok("autocomplete", "complete", "zsh", "--", "snapshot", "restore", ""), "base\tsnapshot")
+	expect(t, r.ok("autocomplete", "complete", "zsh", "--", "snapshot", "delete", "default", ""), "base\tsnapshot")
 	r.mark("two")
 	r.marked("two")
 	r.ok("snapshot", "restore", "base")
@@ -70,7 +75,12 @@ func TestVirtualBoxReloadSuspendSnapshot(t *testing.T) {
 
 	r.ok("snapshot", "push")
 	r.mark("three")
-	r.ok("snapshot", "pop")
+	// Once the machine did not answer after this, for a reason not known. The
+	// log would show more.
+	log := r.ok("--debug-timestamp", "snapshot", "pop")
+	expect(t, log, "VBoxManage starts")
+	expect(t, log, "step=virtualbox.boot")
+	expect(t, log, "limit=10m0s")
 	r.marked("one")
 	if out := r.ok("snapshot", "list"); strings.Contains(out, "push_") {
 		t.Error("the pushed snapshot is still there")

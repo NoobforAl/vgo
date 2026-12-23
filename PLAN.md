@@ -35,7 +35,7 @@ The other documents name these numbers.
 | 4 | Boxes, downloads, progress bar | Done |
 | 5 | VirtualBox and SSH | Done |
 | 6 | Networks, folders, provisioning | Built; real runs left |
-| 7 | Remaining lifecycle | Built; one hang not explained |
+| 7 | Remaining lifecycle | Built; one machine that did not answer, not explained |
 | 8 | Docker and Hyper-V | Built; Hyper-V not passed for real |
 | 9 | Windows guests, triggers, push, other provisioners | Built; no real Windows guest, no WinSSH |
 | 10 | Plugin SDK | Built; real runs left |
@@ -46,25 +46,17 @@ The other documents name these numbers.
 
 ## Next
 
-Stopped on 2026-12-23, in this order:
+In this order:
 
-1. [ ] Run the changed `TestVirtualBoxDisksAndCloudInit`. It failed once: on a busy
-       computer Linux swapped the names `sda` and `sdb`, which the test relied on. The
-       change is not committed and has not run; it is in
-       `.claude/worktrees/agent-aeaa5e623754073e6`
-2. [ ] Run on the code of all phases together: `TestVirtualBoxCloudInit`,
-       `TestVirtualBoxProvisioners`, `TestGuestContainers`,
-       `TestDocker(Chef|Puppet|PuppetServer|Salt|CFEngine)`,
-       `make test-netfolders-docker`, `make integration-libvirt`. Fix what fails
-3. [ ] A time limit for `VBoxManage startvm`, with a test, and debug logging that
-       shows where time goes. On 2026-12-22 a machine restored by `snapshot pop`, with
-       Hyper-V tests running beside it, never answered, and vgo waited 25 minutes
-       instead of `boot_timeout`. The cause is not known
-4. [ ] Tab completion of snapshot names (VirtualBox first)
-
-Passed on that code on 2026-12-23: unit and race tests, all linters, the Linux and
-macOS builds, the other VirtualBox, Docker and terminal tests, the release archives and
-the installer files (built and inspected, not installed again).
+1. [ ] Run again with a good network; these stopped on 2026-12-23 because downloads
+       failed or were too slow: `TestVirtualBoxProvisioners`, `TestDockerPuppetServer`,
+       and the guest containers `centos`, `tinycore` and `alt`
+2. [ ] Why a machine restored by `snapshot pop` did not answer on 2026-12-22, with
+       Hyper-V tests running beside it. It has not happened again. vgo did not ignore
+       `boot_timeout`: the test box sets it to 30 minutes, and the test stopped vgo
+       after 25. The snapshot test now uses 10 minutes and keeps a debug log of the pop
+3. [ ] Tab completion of snapshot names for the other providers. Only their programs
+       know the names, and completion starts none (ADR-044)
 
 ## Not built
 

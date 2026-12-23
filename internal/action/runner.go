@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"slices"
+	"time"
 
 	"github.com/NoobforAl/vgo/internal/apperr"
 )
@@ -50,14 +51,18 @@ type Runner struct {
 	// Hooks, when set, is applied to the chain under the action name of the Run.
 	// A hook on a step the chain does not have is reported as a warning.
 	Hooks *Hooks
-	// Logger records the stacks of panics in Recover. Nil discards them.
+	// Logger records the stacks of panics in Recover and, at the debug level,
+	// when each step starts and ends. Nil discards them.
 	Logger *slog.Logger
 }
 
 // Run runs c. On failure it recovers the entered steps and returns the cause of
 // the failure; a panic in a step is returned as a *PanicError.
 func (rn Runner) Run(ctx context.Context, r *Run, c Chain) error {
-	x := &execution{interrupt: rn.Interrupt}
+	if rn.Logger == nil {
+		rn.Logger = slog.New(slog.DiscardHandler)
+	}
+	x := &execution{interrupt: rn.Interrupt, log: rn.Logger.With("action", string(r.Action))}
 	if x.interrupt == nil {
 		x.interrupt = Interrupted(ctx)
 	}
@@ -100,6 +105,7 @@ func (rn Runner) recover(ctx context.Context, r *Run, entered []enteredStep, cau
 	ctx = context.WithValue(context.WithoutCancel(ctx), executionKey{}, (*execution)(nil))
 	for _, e := range slices.Backward(entered) {
 		if rec, ok := e.middleware.(Recoverer); ok {
+			rn.Logger.DebugContext(ctx, "cleanup starts", "action", string(r.Action), "step", e.id)
 			rn.recoverStep(ctx, r, e.id, rec, cause)
 		}
 	}
@@ -112,9 +118,7 @@ func (rn Runner) recoverStep(ctx context.Context, r *Run, id string, rec Recover
 		if v == nil {
 			return
 		}
-		if rn.Logger != nil {
-			rn.Logger.ErrorContext(ctx, "panic in recover", "step", id, "panic", v, "stack", string(debug.Stack()))
-		}
+		rn.Logger.ErrorContext(ctx, "panic in recover", "step", id, "panic", v, "stack", string(debug.Stack()))
 		if r.UI != nil {
 			r.UI.Error(fmt.Sprintf("Cleanup of the step %q panicked: %v", id, v))
 		}
@@ -128,6 +132,7 @@ type executionKey struct{}
 // execution is the progress of one call to Runner.Run.
 type execution struct {
 	interrupt <-chan struct{}
+	log       *slog.Logger
 	entered   []enteredStep // oldest first
 }
 
@@ -173,11 +178,21 @@ func (x *execution) stopped(ctx context.Context) error {
 	return nil
 }
 
+// enter runs a step. The time in the log includes the steps after it, which run
+// inside it.
 func (x *execution) enter(ctx context.Context, r *Run, s Step, next Next) (err error) {
+	log, begin := x.log.With("step", s.ID), time.Now()
+	log.DebugContext(ctx, "step starts")
 	defer func() {
 		if v := recover(); v != nil {
 			err = &PanicError{Step: s.ID, Value: v, Stack: debug.Stack()}
 		}
+		took := time.Since(begin).Round(time.Millisecond)
+		if err != nil {
+			log.DebugContext(ctx, "step failed", "took", took, "error", err)
+			return
+		}
+		log.DebugContext(ctx, "step ends", "took", took)
 	}()
 	m := s.New()
 	x.entered = append(x.entered, enteredStep{id: s.ID, middleware: m})

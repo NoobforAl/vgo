@@ -530,3 +530,26 @@ func TestKeys(t *testing.T) {
 		t.Errorf("nil interface: %v %v", v, ok)
 	}
 }
+
+func TestRunLogsSteps(t *testing.T) {
+	var log bytes.Buffer
+	runner := action.Runner{Logger: slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	chain := action.Chain{step(probe{id: "a"}), step(probe{id: "b", before: func(context.Context, *action.Run) error {
+		return errors.New("no disk")
+	}})}
+	if err := runner.Run(t.Context(), &action.Run{Action: "up"}, chain); err == nil {
+		t.Fatal("the run worked")
+	}
+	at := 0
+	for _, want := range []string{
+		`msg="step starts" action=up step=a`, `msg="step starts" action=up step=b`,
+		`msg="step failed" action=up step=b took=`, `error="no disk"`, `msg="step failed" action=up step=a`,
+		`msg="cleanup starts" action=up step=b`, `msg="cleanup starts" action=up step=a`,
+	} {
+		i := strings.Index(log.String()[at:], want)
+		if i < 0 {
+			t.Fatalf("no %s in order:\n%s", want, log.String())
+		}
+		at += i
+	}
+}
