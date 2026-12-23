@@ -239,8 +239,7 @@ func msiexec(ctx context.Context, action, target string, extra ...string) (int, 
 		CmdLine: strings.Join(append([]string{"msiexec.exe", action, `"` + target + `"`, "/qn", "/norestart"}, extra...), " "),
 	}
 	err := cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exit.ExitCode(), nil
 	}
 	if err != nil {

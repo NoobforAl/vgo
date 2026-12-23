@@ -103,31 +103,26 @@ func completions() map[string]*Completion {
 		"autocomplete": {Subs: []Subcommand{
 			{Name: "install", Synopsis: "Install completion in shell profiles"},
 			{Name: "script", Synopsis: "Print the completion script of a shell",
-				Completion: Completion{Args: []Values{{From: Shells}}}},
+				Args: []Values{{From: Shells}}},
 			{Name: "uninstall", Synopsis: "Remove completion from shell profiles"},
 		}},
 		"box": {Subs: []Subcommand{
-			{Name: "add", Synopsis: "Install a box", Completion: Completion{
+			{Name: "add", Synopsis: "Install a box",
 				Args: []Values{files},
 				Flags: tls(map[string]Values{
 					"provider":      providers,
 					"checksum-type": {Fixed: []string{"md5", "sha1", "sha256", "sha384", "sha512"}},
-				}),
-			}},
+				})},
 			{Name: "list", Synopsis: "List the installed boxes"},
-			{Name: "outdated", Synopsis: "Check for newer versions of boxes", Completion: Completion{Flags: tls(map[string]Values{})}},
-			{Name: "prune", Synopsis: "Remove old versions of boxes", Completion: Completion{
-				Flags: map[string]Values{"provider": providers, "name": boxes},
-			}},
-			{Name: "remove", Synopsis: "Remove an installed box", Completion: Completion{
-				Args: []Values{boxes}, Flags: map[string]Values{"provider": providers},
-			}},
-			{Name: "repackage", Synopsis: "Make a .box file from an installed box", Completion: Completion{
-				Args: []Values{boxes, {From: BoxProviders}, {From: BoxVersions}},
-			}},
-			{Name: "update", Synopsis: "Install the newest version of a box", Completion: Completion{
-				Flags: tls(map[string]Values{"provider": providers, "box": boxes}),
-			}},
+			{Name: "outdated", Synopsis: "Check for newer versions of boxes", Flags: tls(map[string]Values{})},
+			{Name: "prune", Synopsis: "Remove old versions of boxes",
+				Flags: map[string]Values{"provider": providers, "name": boxes}},
+			{Name: "remove", Synopsis: "Remove an installed box",
+				Args: []Values{boxes}, Flags: map[string]Values{"provider": providers}},
+			{Name: "repackage", Synopsis: "Make a .box file from an installed box",
+				Args: []Values{boxes, {From: BoxProviders}, {From: BoxVersions}}},
+			{Name: "update", Synopsis: "Install the newest version of a box",
+				Flags: tls(map[string]Values{"provider": providers, "box": boxes})},
 		}},
 		"destroy":     many,
 		"docker-exec": many,
@@ -153,15 +148,14 @@ func completions() map[string]*Completion {
 			Flags: map[string]Values{"output": files, "include": files, "info": files, "vagrantfile": files},
 		},
 		"plugin": {Subs: []Subcommand{
-			{Name: "create", Synopsis: "Write a new plugin project", Completion: Completion{
+			{Name: "create", Synopsis: "Write a new plugin project",
 				Flags: map[string]Values{
 					"type": {Fixed: []string{"command", "provisioner", "provider", "synced-folder"}},
 					"sdk":  files,
-				},
-			}},
-			{Name: "install", Synopsis: "Install a plugin", Completion: Completion{Args: []Values{files}}},
+				}},
+			{Name: "install", Synopsis: "Install a plugin", Args: []Values{files}},
 			{Name: "list", Synopsis: "List the installed plugins"},
-			{Name: "uninstall", Synopsis: "Remove a plugin", Completion: Completion{Args: []Values{{From: InstalledPlugins}}}},
+			{Name: "uninstall", Synopsis: "Remove a plugin", Args: []Values{{From: InstalledPlugins}}},
 		}},
 		"port":       one,
 		"powershell": one,
@@ -196,11 +190,11 @@ func completions() map[string]*Completion {
 		"validate": none,
 		"verify": {Subs: []Subcommand{
 			{Name: "box", Synopsis: "Check the installed boxes",
-				Completion: Completion{Args: []Values{boxes}, Without: []string{"checksum"}}},
-			{Name: "file", Synopsis: "Check a file", Completion: Completion{Args: []Values{files}}},
+				Args: []Values{boxes}, Without: []string{"checksum"}},
+			{Name: "file", Synopsis: "Check a file", Args: []Values{files}},
 			{Name: "project", Synopsis: "Check the Vagrantfile and the project state",
-				Completion: Completion{Without: []string{"checksum"}}},
-			{Name: "state", Synopsis: "Check the machine index", Completion: Completion{Without: []string{"checksum"}}},
+				Without: []string{"checksum"}},
+			{Name: "state", Synopsis: "Check the machine index", Without: []string{"checksum"}},
 		}},
 		"version": none,
 		"winrm": {

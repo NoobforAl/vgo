@@ -73,7 +73,7 @@ func TestCompletionMatchesTheCommands(t *testing.T) {
 				// A new type of plugin must be added in both places.
 				if c.Name == "plugin" && name == "type" {
 					_, types, _ := strings.Cut(f.Usage, ": ")
-					for _, kind := range strings.Fields(strings.NewReplacer(",", " ", " or ", " ").Replace(types)) {
+					for kind := range strings.FieldsSeq(strings.NewReplacer(",", " ", " or ", " ").Replace(types)) {
 						if !slices.Contains(values.Fixed, kind) {
 							t.Errorf("--type %s is not completed", kind)
 						}

@@ -398,7 +398,7 @@ func (s *silent) Run(ctx context.Context, c process.Command) (process.Result, er
 func TestStartGivesUp(t *testing.T) {
 	try := func(t *testing.T, stdout string, stop time.Duration) (time.Duration, string, error) {
 		t.Helper()
-		s := &silent{scripted: scripted{t: t, answers: []process.Result{out("7.2.22r175245\n")}}, stdout: stdout}
+		s := &silent{t: t, answers: []process.Result{out("7.2.22r175245\n")}, stdout: stdout}
 		var log bytes.Buffer
 		d, err := Open(t.Context(), Options{
 			Runner: s, Platform: testPlatform("linux", nil),

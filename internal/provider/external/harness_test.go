@@ -18,7 +18,6 @@ import (
 	"github.com/NoobforAl/vgo/internal/core"
 	"github.com/NoobforAl/vgo/internal/platform"
 	"github.com/NoobforAl/vgo/internal/plugin"
-	"github.com/NoobforAl/vgo/internal/pluginproto"
 	"github.com/NoobforAl/vgo/internal/pluginstore"
 	"github.com/NoobforAl/vgo/internal/state"
 	"github.com/NoobforAl/vgo/internal/syncedfolder"
@@ -27,8 +26,8 @@ import (
 
 // kinds are the providers of the test plugin as its record has them.
 var kinds = []pluginstore.InstalledProvider{
-	{Plugin: "tester", Provider: pluginproto.Provider{Type: "full", Suspend: true, Snapshots: true, Ports: true}},
-	{Plugin: "tester", Provider: pluginproto.Provider{Type: "boxed", BoxFormats: []string{"virtualbox", "boxed"}}},
+	{Plugin: "tester", Type: "full", Suspend: true, Snapshots: true, Ports: true},
+	{Plugin: "tester", Type: "boxed", BoxFormats: []string{"virtualbox", "boxed"}},
 }
 
 // The states as vgo shows them.
