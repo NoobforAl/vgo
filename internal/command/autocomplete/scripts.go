@@ -55,6 +55,10 @@ _vgo() {
         \"*) [[ $word == *[\"\$\` + "`" + `\\!]* ]] || COMPREPLY+=("$word") ;;
         *)
             printf -v word %q "$word"
+            # bash 3, which macOS has, leaves a home folder sign unquoted.
+            if [[ $word == '~'* ]]; then
+                word="\\$word"
+            fi
             COMPREPLY+=("$word")
             ;;
         esac

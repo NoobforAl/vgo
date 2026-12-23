@@ -303,6 +303,10 @@ func TestGuestKeysAndHalt(t *testing.T) {
 		if err != nil || g.Name() == "alpine" {
 			t.Errorf("on Linux: %v %v", g, err)
 		}
+	case runtime.GOOS == "darwin":
+		if err != nil || g.Name() != guest.Darwin {
+			t.Errorf("on macOS: %v %v", g, err)
+		}
 	case !errors.Is(err, guest.ErrNotDetected):
 		t.Errorf("Detect: %v %v", g, err)
 	}
