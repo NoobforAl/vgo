@@ -136,7 +136,8 @@ race-docker:
 # to start the test program of the SSH package, which holds an SSH server.
 test-ssh-docker: export MSYS_NO_PATHCONV := 1
 test-ssh-docker:
-	docker run --rm -v "$(CURDIR):/src:ro" -w /src golang:1.27 go test -count=1 ./internal/communicator/ssh/
+	docker run --rm -v "$(CURDIR):/src:ro" -v "$(shell go env GOMODCACHE)/cache/download:/modules:ro" \
+		-e GOPROXY=file:///modules,https://proxy.golang.org -w /src golang:1.27 go test -count=1 ./internal/communicator/ssh/
 
 # Real tests of the NFS and SMB synced folders: a kernel NFS server, sudo, and
 # Samba in the place of Windows. The container is privileged and makes the kernel
