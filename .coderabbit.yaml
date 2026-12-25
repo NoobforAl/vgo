@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Settings for CodeRabbit, which reviews pull requests.
+# Everything not named here keeps its default.
+language: en-US
+tone_instructions: Use plain, short English. Report real problems, not style.
+
+reviews:
+  profile: chill
+  pre_merge_checks:
+    # revive in .golangci.yml already asks for comments on exported names.
+    docstrings:
+      mode: "off"
+  path_filters:
+    - "!**/testdata/fuzz/**"
+  path_instructions:
+    - path: "**/*.go"
+      instructions: |
+        vgo is a native Go program that behaves like Vagrant: same commands,
+        flags, exit codes, machine-readable output and box format. Point out
+        changes that break this.
+        It runs on Windows, Linux and macOS. Look for wrong path handling,
+        quoting and file locking on each of them.
+        Do not repeat what golangci-lint reports. The rules are in .golangci.yml.
+    - path: "internal/**/*.go"
+      instructions: |
+        Programs are started through process.Runner, except in
+        internal/process and internal/pluginhost.
+        Secrets must not reach output or logs.
+        internal/core knows providers, communicators and guests only through
+        interfaces that it declares itself.
+    - path: "pkg/sdk/**"
+      instructions: |
+        This is the only public API. Point out changes that break plugins.
+    - path: "**/*_test.go"
+      instructions: |
+        Tests must not need a real hypervisor or the network, except in
+        test/integration.
