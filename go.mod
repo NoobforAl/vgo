@@ -7,7 +7,7 @@ require (
 	github.com/awnumar/memguard v0.23.0
 	github.com/containerd/errdefs v1.0.0
 	github.com/gofrs/flock v0.13.2
-	github.com/hashicorp/hcl/v2 v2.25.0
+	github.com/hashicorp/hcl/v2 v2.26.0
 	github.com/jlaffaye/ftp v0.2.4
 	github.com/masterzen/winrm v0.0.0-20261203182748-da935e8e1142
 	github.com/moby/moby/api v1.57.1
